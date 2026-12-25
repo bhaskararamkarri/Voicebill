@@ -1,0 +1,234 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createApp, loadCatalog } from "../src/index.js";
+
+async function startTestServer(options) {
+  const app = createApp(options);
+  const server = app.listen(0);
+  await once(server, "listening");
+  const { port } = server.address();
+  return {
+    url: `http://127.0.0.1:${port}`,
+    close: () => new Promise((resolve) => server.close(resolve)),
+  };
+}
+
+function makeJsonResponse(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function createAudioForm(language = "te") {
+  const form = new FormData();
+  form.append("audio", new Blob([new Uint8Array([1, 2, 3, 4])], { type: "audio/webm" }), "test.webm");
+  form.append("language", language);
+  return form;
+}
+
+test("GET /api/health and /api/catalog return expected payloads", async () => {
+  const catalog = loadCatalog();
+  assert.ok(catalog.length >= 25 && catalog.length <= 30, `Expected 25-30 items, got ${catalog.length}`);
+
+  const srv = await startTestServer({ catalog, apiKey: "test-key" });
+  try {
+    const healthRes = await fetch(`${srv.url}/api/health`);
+    assert.equal(healthRes.status, 200);
+    const health = await healthRes.json();
+    assert.equal(health.ok, true);
+    assert.equal(health.has_api_key, true);
+    assert.equal(health.catalog_count, catalog.length);
+
+    const catRes = await fetch(`${srv.url}/api/catalog`);
+    assert.equal(catRes.status, 200);
+    const cat = await catRes.json();
+    assert.equal(cat.items.length, catalog.length);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("POST /api/voice-bill calls Saaras v4, Sarvam 105B (v2), and Bulbul v3 with verified contracts", async () => {
+  const calls = [];
+  const mockFetch = async (url, init) => {
+    calls.push({ url: String(url), init });
+
+    if (String(url) === "https://api.sarvam.ai/speech-to-text") {
+      assert.equal(init.headers["api-subscription-key"], "secret-test-key");
+      assert.ok(init.body instanceof FormData);
+      assert.equal(init.body.get("model"), "saaras:v4");
+      assert.equal(init.body.get("mode"), "codemix");
+      assert.equal(init.body.get("language_code"), "unknown");
+      return makeJsonResponse({
+        request_id: "req-stt-1",
+        transcript: "2 kg Sona Masoori rice and 1 unknown biscuit brand",
+        language_code: "te-IN",
+        language_probability: 0.94,
+      });
+    }
+
+    if (String(url) === "https://api.sarvam.ai/v2/chat/completions") {
+      assert.equal(init.headers["api-subscription-key"], "secret-test-key");
+      const body = JSON.parse(init.body);
+      assert.equal(body.model, "sarvam-105b");
+      assert.equal(body.reasoning_effort, null);
+      assert.deepEqual(body.response_format, { type: "json_object" });
+      return makeJsonResponse({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                transcript: "2 kg Sona Masoori rice and 1 unknown biscuit brand",
+                items: [
+                  { name: "Sona Masoori Rice", qty: 2, unit: "kg", unit_price: 60, line_total: 120, price_missing: false },
+                  { name: "ChocoCrunch Pack", qty: 1, unit: "packet", unit_price: 0, line_total: 0, price_missing: true },
+                ],
+                grand_total: 120,
+                summary_speech: "ignored",
+              }),
+            },
+          },
+        ],
+      });
+    }
+
+    if (String(url) === "https://api.sarvam.ai/text-to-speech") {
+      assert.equal(init.headers["api-subscription-key"], "secret-test-key");
+      const body = JSON.parse(init.body);
+      assert.equal(body.model, "bulbul:v3");
+      assert.equal(body.language_code, "te-IN");
+      assert.equal(body.speaker, "shubh");
+      assert.equal(body.output_audio_codec, "wav");
+      return makeJsonResponse({
+        request_id: "req-tts-1",
+        audios: ["UklGRgAAAABXQVZF"],
+      });
+    }
+
+    throw new Error(`Unexpected URL: ${url}`);
+  };
+
+  const srv = await startTestServer({ apiKey: "secret-test-key", fetchFn: mockFetch });
+  try {
+    const res = await fetch(`${srv.url}/api/voice-bill`, {
+      method: "POST",
+      body: createAudioForm("te"),
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(calls.length, 3);
+    assert.equal(data.grand_total, 120);
+    assert.equal(data.detected_language, "te-IN");
+    assert.equal(data.tts_language, "te-IN");
+    assert.equal(data.audio_base64, "UklGRgAAAABXQVZF");
+    assert.equal(data.audio_mime, "audio/wav");
+    assert.equal(data.tts_warning, null);
+    assert.equal(data.items[1].price_missing, true);
+    assert.match(data.summary_speech, /120/);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("POST /api/voice-bill degrades gracefully if Bulbul TTS fails", async () => {
+  const mockFetch = async (url) => {
+    if (String(url).includes("speech-to-text")) {
+      return makeJsonResponse({ transcript: "1 kg Sugar", language_code: "en-IN" });
+    }
+    if (String(url).includes("chat/completions")) {
+      return makeJsonResponse({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                transcript: "1 kg Sugar",
+                items: [{ name: "Sugar", qty: 1, unit: "kg", unit_price: 45, line_total: 45, price_missing: false }],
+                grand_total: 45,
+                summary_speech: "Total bill is 45 rupees.",
+              }),
+            },
+          },
+        ],
+      });
+    }
+    return makeJsonResponse({ error: { message: "TTS temporarily unavailable" } }, 503);
+  };
+
+  const srv = await startTestServer({ apiKey: "secret-test-key", fetchFn: mockFetch });
+  try {
+    const res = await fetch(`${srv.url}/api/voice-bill`, {
+      method: "POST",
+      body: createAudioForm("en"),
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.grand_total, 45);
+    assert.equal(data.audio_base64, null);
+    assert.ok(data.tts_warning);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("POST /api/voice-bill handles missing key, missing audio, and upstream errors cleanly", async () => {
+  const noKeySrv = await startTestServer({ apiKey: "" });
+  try {
+    const res = await fetch(`${noKeySrv.url}/api/voice-bill`, {
+      method: "POST",
+      body: createAudioForm("en"),
+    });
+    assert.equal(res.status, 500);
+    const data = await res.json();
+    assert.equal(data.stage, "config");
+  } finally {
+    await noKeySrv.close();
+  }
+
+  const srv = await startTestServer({
+    apiKey: "secret-test-key",
+    fetchFn: async () => makeJsonResponse({ detail: "Invalid key" }, 401),
+  });
+  try {
+    const noFileRes = await fetch(`${srv.url}/api/voice-bill`, { method: "POST" });
+    assert.equal(noFileRes.status, 400);
+
+    const badKeyRes = await fetch(`${srv.url}/api/voice-bill`, {
+      method: "POST",
+      body: createAudioForm("en"),
+    });
+    assert.equal(badKeyRes.status, 401);
+    const err = await badKeyRes.json();
+    assert.equal(err.stage, "stt");
+    assert.match(err.error, /SARVAM_API_KEY/);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("POST /api/tts returns base64 audio for live replay", async () => {
+  const srv = await startTestServer({
+    apiKey: "secret-test-key",
+    fetchFn: async (url, init) => {
+      assert.equal(String(url), "https://api.sarvam.ai/text-to-speech");
+      const body = JSON.parse(init.body);
+      assert.equal(body.language_code, "hi-IN");
+      assert.match(body.text, /345/);
+      return makeJsonResponse({ audios: ["UklGRhAAAABXQVZF"] });
+    },
+  });
+  try {
+    const res = await fetch(`${srv.url}/api/tts`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ grand_total: 345, language: "hi" }),
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.audio_base64, "UklGRhAAAABXQVZF");
+    assert.equal(data.tts_language, "hi-IN");
+  } finally {
+    await srv.close();
+  }
+});

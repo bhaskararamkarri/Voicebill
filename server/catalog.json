@@ -1,0 +1,226 @@
+[
+  {
+    "id": "sona-masoori-rice",
+    "name": "Sona Masoori Rice",
+    "category": "Grains & Staples",
+    "unit": "kg",
+    "unit_price": 60,
+    "aliases": ["rice", "sona masoori", "sonamasoori", "biyyam", "chawal", "బియ్యం", "चावल"]
+  },
+  {
+    "id": "basmati-rice",
+    "name": "Basmati Rice",
+    "category": "Grains & Staples",
+    "unit": "kg",
+    "unit_price": 110,
+    "aliases": ["basmati", "biryani rice", "బాస్మతి బియ్యం", "बासमती चावल"]
+  },
+  {
+    "id": "wheat-flour",
+    "name": "Wheat Flour (Atta)",
+    "category": "Grains & Staples",
+    "unit": "kg",
+    "unit_price": 50,
+    "aliases": ["atta", "wheat flour", "godhuma pindi", "gehun ka atta", "గోధుమ పిండి", "आटा"]
+  },
+  {
+    "id": "toor-dal",
+    "name": "Toor Dal",
+    "category": "Grains & Staples",
+    "unit": "kg",
+    "unit_price": 160,
+    "aliases": ["toor dal", "arhar dal", "kandi pappu", "pappu", "dal", "కందిపప్పు", "तूर दाल", "अरहर दाल"]
+  },
+  {
+    "id": "moong-dal",
+    "name": "Moong Dal",
+    "category": "Grains & Staples",
+    "unit": "kg",
+    "unit_price": 130,
+    "aliases": ["moong dal", "pesara pappu", "yellow dal", "పెసరపప్పు", "मूंग दाल"]
+  },
+  {
+    "id": "chana-dal",
+    "name": "Chana Dal",
+    "category": "Grains & Staples",
+    "unit": "kg",
+    "unit_price": 95,
+    "aliases": ["chana dal", "senaga pappu", "శనగపప్పు", "चना दाल"]
+  },
+  {
+    "id": "sugar",
+    "name": "Sugar",
+    "category": "Grains & Staples",
+    "unit": "kg",
+    "unit_price": 45,
+    "aliases": ["sugar", "cheeni", "shakkar", "panchadara", "chekkera", "పంచదార", "చక్కెర", "चीनी", "शक्कर"]
+  },
+  {
+    "id": "iodized-salt",
+    "name": "Iodized Salt",
+    "category": "Grains & Staples",
+    "unit": "packet",
+    "unit_price": 25,
+    "aliases": ["salt", "uppu", "namak", "tata salt", "ఉప్పు", "नमक"]
+  },
+  {
+    "id": "poha",
+    "name": "Poha (Flattened Rice)",
+    "category": "Grains & Staples",
+    "unit": "kg",
+    "unit_price": 55,
+    "aliases": ["poha", "atukulu", "avalakki", "అటుకులు", "पोहा"]
+  },
+  {
+    "id": "rava-sooji",
+    "name": "Rava (Sooji)",
+    "category": "Grains & Staples",
+    "unit": "kg",
+    "unit_price": 50,
+    "aliases": ["rava", "sooji", "suji", "upma rava", "bombay rava", "రవ్వ", "सूजी"]
+  },
+  {
+    "id": "sunflower-oil",
+    "name": "Sunflower Oil",
+    "category": "Oils & Dairy",
+    "unit": "liter",
+    "unit_price": 145,
+    "aliases": ["sunflower oil", "cooking oil", "oil", "tel", "noone", "వంట నూనె", "సన్ ఫ్లవర్ ఆయిల్", "तेल", "सूरजमुखी तेल"]
+  },
+  {
+    "id": "groundnut-oil",
+    "name": "Groundnut Oil",
+    "category": "Oils & Dairy",
+    "unit": "liter",
+    "unit_price": 190,
+    "aliases": ["groundnut oil", "peanut oil", "palli noone", "moongfali tel", "వేరుశనగ నూనె", "मूंगफली तेल"]
+  },
+  {
+    "id": "milk",
+    "name": "Full Cream Milk",
+    "category": "Oils & Dairy",
+    "unit": "packet",
+    "unit_price": 34,
+    "aliases": ["milk", "paalu", "doodh", "dudh", "milk packet", "పాలు", "दूध"]
+  },
+  {
+    "id": "curd",
+    "name": "Curd (Dahi)",
+    "category": "Oils & Dairy",
+    "unit": "packet",
+    "unit_price": 30,
+    "aliases": ["curd", "dahi", "perugu", "పెరుగు", "दही"]
+  },
+  {
+    "id": "butter",
+    "name": "Butter (100g)",
+    "category": "Oils & Dairy",
+    "unit": "packet",
+    "unit_price": 58,
+    "aliases": ["butter", "makkhan", "venna", "amul butter", "వెన్న", "मक्खन"]
+  },
+  {
+    "id": "eggs",
+    "name": "Eggs",
+    "category": "Oils & Dairy",
+    "unit": "piece",
+    "unit_price": 7,
+    "aliases": ["egg", "eggs", "guddu", "gudlu", "anda", "ande", "గుడ్డు", "గుడ్లు", "अंडा", "अंडे"]
+  },
+  {
+    "id": "onions",
+    "name": "Onions",
+    "category": "Vegetables",
+    "unit": "kg",
+    "unit_price": 40,
+    "aliases": ["onion", "onions", "ullipayalu", "ullipaya", "pyaaz", "pyaz", "kanda", "ఉల్లిపాయలు", "ఉల్లిపాయ", "प्याज"]
+  },
+  {
+    "id": "tomatoes",
+    "name": "Tomatoes",
+    "category": "Vegetables",
+    "unit": "kg",
+    "unit_price": 35,
+    "aliases": ["tomato", "tomatoes", "tamatar", "tamata", "టమాటాలు", "टमाटर"]
+  },
+  {
+    "id": "potatoes",
+    "name": "Potatoes",
+    "category": "Vegetables",
+    "unit": "kg",
+    "unit_price": 30,
+    "aliases": ["potato", "potatoes", "aloo", "alu", "bangala dumpa", "ఆలూ", "బంగాళదుంప", "आलू"]
+  },
+  {
+    "id": "green-chillies",
+    "name": "Green Chillies",
+    "category": "Vegetables",
+    "unit": "kg",
+    "unit_price": 80,
+    "aliases": ["green chilli", "green chillies", "pachi mirchi", "hari mirch", "mirchi", "పచ్చిమిర్చి", "हरी मिर्च"]
+  },
+  {
+    "id": "ginger",
+    "name": "Ginger",
+    "category": "Vegetables",
+    "unit": "kg",
+    "unit_price": 120,
+    "aliases": ["ginger", "allam", "adrak", "అల్లం", "अदरक"]
+  },
+  {
+    "id": "tea-powder",
+    "name": "Tea Powder (250g)",
+    "category": "Beverages & Spices",
+    "unit": "packet",
+    "unit_price": 120,
+    "aliases": ["tea", "tea powder", "chai", "chai patti", "tea podi", "టీ పొడి", "चाय पत्ती", "चाय"]
+  },
+  {
+    "id": "instant-coffee",
+    "name": "Instant Coffee (50g)",
+    "category": "Beverages & Spices",
+    "unit": "packet",
+    "unit_price": 95,
+    "aliases": ["coffee", "coffee powder", "instant coffee", "కాఫీ", "कॉफी"]
+  },
+  {
+    "id": "turmeric-powder",
+    "name": "Turmeric Powder (100g)",
+    "category": "Beverages & Spices",
+    "unit": "packet",
+    "unit_price": 40,
+    "aliases": ["turmeric", "haldi", "pasupu", "పసుపు", "हल्दी"]
+  },
+  {
+    "id": "red-chilli-powder",
+    "name": "Red Chilli Powder (200g)",
+    "category": "Beverages & Spices",
+    "unit": "packet",
+    "unit_price": 65,
+    "aliases": ["chilli powder", "red chilli powder", "lal mirch", "karam", "karam podi", "కారం", "लाल मिर्च"]
+  },
+  {
+    "id": "bath-soap",
+    "name": "Bath Soap",
+    "category": "Household & Snacks",
+    "unit": "piece",
+    "unit_price": 38,
+    "aliases": ["soap", "bath soap", "sabun", "sabbu", "సబ్బు", "साबुन"]
+  },
+  {
+    "id": "detergent-powder",
+    "name": "Detergent Powder (500g)",
+    "category": "Household & Snacks",
+    "unit": "packet",
+    "unit_price": 85,
+    "aliases": ["detergent", "washing powder", "surf", "battala sabbu", "డిటర్జెంట్", "डिटर्जेंट", "वाशिंग पाउडर"]
+  },
+  {
+    "id": "glucose-biscuits",
+    "name": "Glucose Biscuits",
+    "category": "Household & Snacks",
+    "unit": "packet",
+    "unit_price": 20,
+    "aliases": ["biscuit", "biscuits", "glucose biscuit", "parle g", "bisket", "బిస్కెట్లు", "बिस्किट"]
+  }
+]
