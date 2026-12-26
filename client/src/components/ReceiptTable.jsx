@@ -51,7 +51,7 @@ export default function ReceiptTable({
     <div>
       {/* Print-only shop header */}
       <div className="print-only hidden border-b border-dashed border-zinc-400 px-5 pb-3 pt-4 text-center">
-        <h2 className="text-xl font-extrabold tracking-tight">BoloBill Receipt</h2>
+        <h2 className="text-xl font-extrabold tracking-tight">VoiceBill Receipt</h2>
         <p className="mt-0.5 text-xs text-zinc-600">{billDate}</p>
       </div>
 

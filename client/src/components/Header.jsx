@@ -11,7 +11,7 @@ export default function Header({ language, onLanguageChange }) {
           </div>
           <div>
             <h1 className="text-lg font-extrabold tracking-tight text-zinc-900 leading-none">
-              BoloBill
+              VoiceBill
             </h1>
             <p className="mt-0.5 text-[11px] font-medium text-zinc-500 leading-none">
               Voice Kirana Billing

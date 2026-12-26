@@ -32,15 +32,19 @@ export function createApp({
   catalog = loadCatalog(),
   apiKey = process.env.SARVAM_API_KEY,
   fetchFn = fetch,
-  allowedOrigin = process.env.CLIENT_ORIGIN || "*",
+  allowedOrigin = process.env.FRONTEND_URL || process.env.CLIENT_ORIGIN || "*",
 } = {}) {
   const app = express();
 
-  app.use(
-    cors({
-      origin: allowedOrigin === "*" ? true : allowedOrigin.split(",").map((s) => s.trim()),
-    })
-  );
+  const corsOrigin =
+    allowedOrigin === "*"
+      ? "*"
+      : allowedOrigin
+          .split(",")
+          .map((s) => s.trim().replace(/\/+$/, ""))
+          .filter(Boolean);
+
+  app.use(cors({ origin: corsOrigin.length === 0 ? "*" : corsOrigin }));
   app.use(express.json({ limit: "1mb" }));
 
   const upload = multer({
@@ -247,6 +251,6 @@ if (isDirectRun) {
   const PORT = Number(process.env.PORT) || 5000;
   const app = createApp();
   app.listen(PORT, () => {
-    console.log(`VoiceBill / BoloBill server listening on http://localhost:${PORT}`);
+    console.log(`VoiceBill server listening on http://localhost:${PORT}`);
   });
 }

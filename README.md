@@ -1,4 +1,4 @@
-# VoiceBill (BoloBill)
+# VoiceBill
 
 **A voice-first billing web app for local Indian kirana & retail shopkeepers**, built for the Sarvam Year-End Hackathon.
 
@@ -12,7 +12,7 @@ Local Indian kirana shopkeepers juggle dozens of customers during peak hours whi
 
 ## Solution
 
-**BoloBill** turns any smartphone or laptop browser into a zero-onboarding voice billing counter:
+**VoiceBill** turns any smartphone or laptop browser into a zero-onboarding voice billing counter:
 
 1. **Tap or Hold the Mic** and speak items naturally in any Indian language mix.
 2. **Instant Itemized Receipt** matched against the store's `catalog.json` (with editable quantities and amber-highlighted inputs for items not yet in the price list).
@@ -25,7 +25,7 @@ Local Indian kirana shopkeepers juggle dozens of customers during peak hours whi
 
 All endpoints use the `api-subscription-key` header and follow verified documentation from [docs.sarvam.ai](https://docs.sarvam.ai):
 
-| Pipeline Stage | Product | Model | Verified Endpoint | Role in BoloBill |
+| Pipeline Stage | Product | Model | Verified Endpoint | Role in VoiceBill |
 | :--- | :--- | :--- | :--- | :--- |
 | **1. Speech-to-Text** | **Saaras** | `saaras:v4` | `POST https://api.sarvam.ai/speech-to-text` | Auto-detects spoken language (`language_code: "unknown"`) in `codemix` mode so Telugu/Hindi/English item names stay crisp and numbers normalize cleanly. |
 | **2. Structured Extraction** | **Sarvam 105B** | `sarvam-105b` | `POST https://api.sarvam.ai/v2/chat/completions` | Matches transcript against `catalog.json` aliases, converts fractions (`half kg` → `0.5 kg`, `1 dozen` → `12`), flags unknown items with `price_missing: true`, and returns strict JSON (`reasoning_effort: null`, `response_format: json_object`). |
@@ -55,7 +55,7 @@ Voicebill/
     └── src/
         ├── App.jsx            # Single-screen receipt & audio controller
         ├── components/
-        │   ├── Header.jsx         # BoloBill wordmark + Telugu/English/Hindi toggle
+        │   ├── Header.jsx         # VoiceBill wordmark + Telugu/English/Hindi toggle
         │   ├── MicButton.jsx      # Tap-or-hold MediaRecorder control (28s auto-stop)
         │   ├── ReceiptTable.jsx   # Editable receipt table with live ₹ totals
         │   └── CatalogDrawer.jsx  # Collapsible searchable store price list

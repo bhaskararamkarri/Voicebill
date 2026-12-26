@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Backend API for VoiceBill / BoloBill powered by Sarvam AI (Saaras v4, Sarvam 105B, Bulbul v3)",
+  "description": "Backend API for VoiceBill powered by Sarvam AI (Saaras v4, Sarvam 105B, Bulbul v3)",
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",

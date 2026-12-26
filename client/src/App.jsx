@@ -16,6 +16,8 @@ import {
   formatINR,
 } from "./utils/format.js";
 
+const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
+
 let nextRowId = 1;
 const withRowIds = (items) =>
   items.map((item) => ({ ...item, id: item.id ?? `row-${nextRowId++}` }));
@@ -37,7 +39,7 @@ export default function App() {
   const audioUrlRef = useRef(null);
 
   useEffect(() => {
-    fetch("/api/catalog")
+    fetch(`${API_BASE}/api/catalog`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data?.items) setCatalog(data.items);
@@ -97,7 +99,7 @@ export default function App() {
       formData.append("audio", blob, `bill-order.${ext}`);
       formData.append("language", language);
 
-      const response = await fetch("/api/voice-bill", {
+      const response = await fetch(`${API_BASE}/api/voice-bill`, {
         method: "POST",
         body: formData,
       });
@@ -147,7 +149,7 @@ export default function App() {
 
     setIsSpeaking(true);
     try {
-      const response = await fetch("/api/tts", {
+      const response = await fetch(`${API_BASE}/api/tts`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
