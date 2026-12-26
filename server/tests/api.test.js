@@ -73,6 +73,7 @@ test("POST /api/voice-bill calls Saaras v4, Sarvam 105B (v2), and Bulbul v3 with
       assert.equal(init.headers["api-subscription-key"], "secret-test-key");
       const body = JSON.parse(init.body);
       assert.equal(body.model, "sarvam-105b");
+      assert.equal(body.max_tokens, 8192);
       assert.equal(body.reasoning_effort, null);
       assert.deepEqual(body.response_format, { type: "json_object" });
       return makeJsonResponse({
@@ -337,5 +338,82 @@ test("POST /api/bill-from-transcript runs 105B + Bulbul v3 and validates empty t
     assert.equal(data.items[1].price_missing, true);
   } finally {
     await srv.close();
+  }
+});
+
+test("POST /api/bill-from-transcript batches 32 Telugu items and handles finish_reason length", async () => {
+  const longTelugu = Array.from({ length: 32 }, (_, i) => `వస్తువు${i + 1}`).join(", ");
+  let llmCalls = 0;
+
+  const srv = await startTestServer({
+    apiKey: "secret-test-key",
+    fetchFn: async (url, init) => {
+      if (String(url) === "https://api.sarvam.ai/v2/chat/completions") {
+        llmCalls += 1;
+        const body = JSON.parse(init.body);
+        assert.equal(body.max_tokens, 8192);
+        const match = body.messages[1].content.match(/Transcript:\s*"([\s\S]*)"/);
+        const names = match[1].split(",").map((s) => s.trim()).filter(Boolean);
+        return makeJsonResponse({
+          choices: [
+            {
+              finish_reason: "stop",
+              message: {
+                content: JSON.stringify({
+                  items: names.map((n) => ({
+                    name: `${n} (Item)`,
+                    qty: 1,
+                    unit: "pcs",
+                    price_missing: true,
+                  })),
+                }),
+              },
+            },
+          ],
+        });
+      }
+      if (String(url) === "https://api.sarvam.ai/text-to-speech") {
+        return makeJsonResponse({ audios: ["UklGRiAAAABXQVZF"] });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    },
+  });
+
+  try {
+    const res = await fetch(`${srv.url}/api/bill-from-transcript`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ transcript: longTelugu, language: "te", detected_language: "te-IN" }),
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(llmCalls, 3);
+    assert.equal(data.items.length, 32);
+    assert.equal(data.items[0].price_missing, true);
+    assert.match(data.summary_speech, /32 వస్తువులకు/);
+  } finally {
+    await srv.close();
+  }
+
+  const truncatedSrv = await startTestServer({
+    apiKey: "secret-test-key",
+    fetchFn: async () =>
+      makeJsonResponse({
+        choices: [{ finish_reason: "length", message: { content: '{"items":[{"name":"rice"' } }],
+      }),
+  });
+
+  try {
+    const res = await fetch(`${truncatedSrv.url}/api/bill-from-transcript`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ transcript: "1 kg rice", language: "en" }),
+    });
+    assert.equal(res.status, 502);
+    const err = await res.json();
+    assert.equal(err.stage, "llm");
+    assert.match(err.error, /Retry Bill/);
+  } finally {
+    await truncatedSrv.close();
   }
 });

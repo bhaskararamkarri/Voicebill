@@ -45,6 +45,8 @@ export default function StatusIsland({
   detectedLanguage,
   error,
   warning,
+  canRetryBill = false,
+  onRetryBill,
   onDismissError,
   onDismissWarning,
 }) {
@@ -56,6 +58,7 @@ export default function StatusIsland({
   else if (isProcessing) mode = "processing";
   else if (isRecording) mode = "listening";
   else if (warning) mode = "warning";
+  else if (canRetryBill) mode = "warning";
   else if (transcript) mode = "ready";
 
   // Collapse automatically when returning to idle
@@ -123,7 +126,9 @@ export default function StatusIsland({
                 className="flex min-w-0 flex-1 items-center gap-2"
               >
                 <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                <span className="truncate text-xs font-medium">{warning}</span>
+                <span className="truncate text-xs font-medium">
+                  {warning || "No items extracted yet — tap Retry Bill"}
+                </span>
               </motion.div>
             )}
 
@@ -212,10 +217,25 @@ export default function StatusIsland({
           </AnimatePresence>
 
           {/* Right action icon */}
+          {canRetryBill && onRetryBill && (mode === "error" || mode === "warning") && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onRetryBill();
+              }}
+              className="shrink-0 rounded-full bg-emerald-700 px-2.5 py-1 text-[11px] font-bold text-white transition-colors hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+            >
+              Retry Bill
+            </button>
+          )}
           {mode === "error" && onDismissError && (
             <button
               type="button"
-              onClick={onDismissError}
+              onClick={(e) => {
+                e.stopPropagation();
+                onDismissError();
+              }}
               aria-label="Dismiss error"
               className="shrink-0 rounded-full p-1 text-rose-500 transition-colors hover:bg-rose-100 dark:hover:bg-rose-900/50"
             >

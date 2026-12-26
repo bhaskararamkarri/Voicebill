@@ -52,6 +52,28 @@ export function buildSummarySpeech(grandTotal, langInput = "en", missingPriceCou
   return `Total bill is ${amountText} rupees.`;
 }
 
+export function splitTranscriptIntoBatches(transcript, maxItemsPerBatch = 15) {
+  const clean = String(transcript || "").trim();
+  if (!clean) return [];
+
+  // Split on list separators (comma, semicolon, Telugu/Hindi danda, newline,
+  // or sentence period not between digits so decimals like "1.5 kg" stay intact).
+  const parts = clean
+    .split(/(?:[,;।\n]|(?<!\d)\.(?!\d))+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  if (parts.length <= maxItemsPerBatch) {
+    return [clean];
+  }
+
+  const batches = [];
+  for (let i = 0; i < parts.length; i += maxItemsPerBatch) {
+    batches.push(parts.slice(i, i + maxItemsPerBatch).join(", "));
+  }
+  return batches;
+}
+
 export function buildExtractionSystemPrompt(catalog, langInput = "en") {
   const lang = resolveLanguage(langInput);
   const compactCatalog = catalog.map((item) => ({
@@ -62,15 +84,15 @@ export function buildExtractionSystemPrompt(catalog, langInput = "en") {
   }));
 
   return `You are a billing assistant for an Indian kirana (grocery) shop.
-Extract every purchased item and quantity from the shopkeeper's spoken transcript (which may be in English, Telugu, Hindi, or code-mixed Hinglish/Tenglish).
+Extract EVERY purchased item and quantity from the shopkeeper's spoken transcript (which may be in English, Telugu, Hindi, or code-mixed Hinglish/Tenglish).
 
 STORE CATALOG (JSON):
 ${JSON.stringify(compactCatalog)}
 
 STRICT RULES:
-1. Return ONLY a single valid JSON object. No markdown, no explanation, no extra keys.
-2. Extract EVERY product/item and quantity mentioned in the transcript — NEVER drop or ignore an item just because it is not in catalog.json.
-3. Match spoken items to the closest catalog entry using item name or Telugu/Hindi/English aliases (e.g., "biyyam"/"chawal" -> "Sona Masoori Rice", "ullipayalu"/"pyaaz" -> "Onions", "paalu"/"doodh" -> "Full Cream Milk", "pappu"/"dal" -> "Toor Dal", "guddu"/"anda" -> "Eggs").
+1. Return ONLY a single compact valid JSON object matching {"items":[...]}. No markdown, no explanation, no extra keys (do NOT repeat transcript or totals).
+2. Extract EVERY product/item and quantity mentioned in the transcript — NEVER drop, skip, or ignore an item just because it is not in catalog.json. Count every item separated by commas or pauses and include ALL of them.
+3. Match spoken items to the closest catalog entry using item name or Telugu/Hindi/English aliases (e.g., "బియ్యం"/"biyyam"/"chawal" -> "Sona Masoori Rice", "గోధుమపిండి"/"atta" -> "Wheat Flour (Atta)", "కందిపప్పు"/"pappu"/"dal" -> "Toor Dal", "పెసరపప్పు" -> "Moong Dal", "శనగపప్పు" -> "Chana Dal", "ఉప్మా రవ్వ"/"rava" -> "Rava (Sooji)", "అటుకులు"/"poha" -> "Poha (Flattened Rice)", "పసుపు"/"haldi" -> "Turmeric Powder (100g)", "పంచదార"/"cheeni" -> "Sugar", "నూనె"/"tel" -> "Sunflower Oil", "సబ్బు"/"sabun" -> "Bath Soap", "tea పొడి"/"chai" -> "Tea Powder (250g)").
 4. Convert common spoken quantities carefully:
    - "half kg" / "aadha kilo" / "ara kilo" -> qty: 0.5, unit: "kg"
    - "quarter kg" / "paav kilo" / "paavu kilo" / "250 grams" -> qty: 0.25, unit: "kg"
@@ -78,35 +100,22 @@ STRICT RULES:
    - "1 dozen eggs" / "ek darjan ande" / "oka dozen gudlu" -> qty: 12, unit: "piece"
    - If no quantity is mentioned, default qty to 1.
    - Combine duplicate mentions of the same item by summing qty.
-5. For items IN the catalog: use the exact catalog "name", "unit", and "unit_price", and set "price_missing": false.
-6. For items NOT in the catalog (e.g., "1 packet Maggi", "2 Dairy Milk", "1 kg apples"): STILL include them in the "items" array with a clean spoken name, quantity, unit (default to "pcs" if not mentioned), "unit_price": 0, "line_total": 0, and "price_missing": true. NEVER guess prices for unlisted items.
-7. Compute "line_total" = qty * unit_price and "grand_total" = sum of line_total.
-8. Set "summary_speech" to one short natural sentence announcing the total bill in ${lang.name} (${lang.code}).
-9. Only return "items": [] and "grand_total": 0 if the transcript contains no products or items at all.
+5. For items IN the catalog: use the exact catalog "name" (English) and "unit", and set "price_missing": false.
+6. For items NOT in the catalog (e.g., "1 packet Maggi", "2 Dairy Milk", "ఆవాలు", "బెల్లం", "మైదాపిండి"):
+   - STILL include them in the "items" array!
+   - If spoken in Telugu/Hindi, format "name" bilingually as "<native word> (<English name>)", e.g., "ఆవాలు (Mustard Seeds)", "బెల్లం (Jaggery)", "మైదాపిండి (Maida)". If spoken in English or brand name, keep clean English name (e.g., "Maggi", "Dairy Milk").
+   - Default "unit" to "pcs" if not mentioned.
+   - Set "price_missing": true. NEVER guess prices for unlisted items.
+7. Output target language context is ${lang.name} (${lang.code}); only return the "items" array.
+8. Only return {"items":[]} if the transcript contains no products or items at all.
 
-REQUIRED JSON SHAPE:
+REQUIRED COMPACT JSON SHAPE:
 {
-  "transcript": "<echo the input transcript verbatim>",
   "items": [
-    {
-      "name": "Sona Masoori Rice",
-      "qty": 2,
-      "unit": "kg",
-      "unit_price": 60,
-      "line_total": 120,
-      "price_missing": false
-    },
-    {
-      "name": "Maggi",
-      "qty": 1,
-      "unit": "packet",
-      "unit_price": 0,
-      "line_total": 0,
-      "price_missing": true
-    }
-  ],
-  "grand_total": 120,
-  "summary_speech": "${buildSummarySpeech(120, lang.key, 1)}"
+    { "name": "Sona Masoori Rice", "qty": 2, "unit": "kg", "price_missing": false },
+    { "name": "ఆవాలు (Mustard Seeds)", "qty": 1, "unit": "pcs", "price_missing": true },
+    { "name": "Maggi", "qty": 1, "unit": "packet", "price_missing": true }
+  ]
 }`;
 }
 
@@ -119,17 +128,31 @@ export function stripCodeFences(rawText) {
 
 function findCatalogEntry(itemName, catalog) {
   if (!itemName || !Array.isArray(catalog)) return null;
-  const target = String(itemName).toLowerCase().trim();
+  const full = String(itemName).toLowerCase().trim();
+  const candidates = new Set([full]);
+
+  // Support bilingual strings like "బియ్యం (Sona Masoori Rice)" or "ఆవాలు (Mustard Seeds)"
+  const parenMatch = full.match(/^(.+?)\s*\(([^)]+)\)\s*$/);
+  if (parenMatch) {
+    if (parenMatch[1].trim()) candidates.add(parenMatch[1].trim());
+    if (parenMatch[2].trim()) candidates.add(parenMatch[2].trim());
+  }
+
   for (const entry of catalog) {
-    if (entry.name.toLowerCase() === target) return entry;
-    if (Array.isArray(entry.aliases) && entry.aliases.some((a) => a.toLowerCase() === target)) {
-      return entry;
+    const entryName = entry.name.toLowerCase().trim();
+    if (candidates.has(entryName)) return entry;
+    if (Array.isArray(entry.aliases)) {
+      for (const alias of entry.aliases) {
+        if (candidates.has(String(alias).toLowerCase().trim())) {
+          return entry;
+        }
+      }
     }
   }
   return null;
 }
 
-export function parseAndNormalizeBill(rawContent, transcript, catalog, langInput = "en") {
+export function parseExtractedItems(rawContent, catalog) {
   const cleaned = stripCodeFences(rawContent);
   let parsed;
   try {
@@ -181,17 +204,47 @@ export function parseAndNormalizeBill(rawContent, transcript, catalog, langInput
     });
   }
 
-  const grandTotal = roundCurrency(items.reduce((sum, item) => sum + item.line_total, 0));
-  const missingPriceCount = items.filter((item) => item.price_missing).length;
+  return items;
+}
+
+export function buildFinalBill(rawItems, transcript, langInput = "en") {
+  // Merge duplicate items across batches (e.g., rice mentioned twice) by summing qty.
+  const merged = [];
+  const indexByKey = new Map();
+
+  for (const item of Array.isArray(rawItems) ? rawItems : []) {
+    if (!item || !item.name) continue;
+    const key = `${item.name.toLowerCase().trim()}|${String(item.unit || "").toLowerCase().trim()}`;
+    if (indexByKey.has(key)) {
+      const existing = merged[indexByKey.get(key)];
+      existing.qty = roundCurrency(existing.qty + item.qty);
+      existing.line_total = existing.price_missing
+        ? 0
+        : roundCurrency(existing.qty * existing.unit_price);
+    } else {
+      indexByKey.set(key, merged.length);
+      merged.push({ ...item });
+    }
+  }
+
+  const grandTotal = roundCurrency(
+    merged.reduce((sum, item) => sum + item.line_total, 0)
+  );
+  const missingPriceCount = merged.filter((item) => item.price_missing).length;
 
   // Always build summary_speech deterministically from verified server math
   // so the spoken total never disagrees with the displayed Grand Total.
   const summarySpeech = buildSummarySpeech(grandTotal, langInput, missingPriceCount);
 
   return {
-    transcript: String(transcript || parsed.transcript || "").trim(),
-    items,
+    transcript: String(transcript || "").trim(),
+    items: merged,
     grand_total: grandTotal,
     summary_speech: summarySpeech,
   };
+}
+
+export function parseAndNormalizeBill(rawContent, transcript, catalog, langInput = "en") {
+  const items = parseExtractedItems(rawContent, catalog);
+  return buildFinalBill(items, transcript, langInput);
 }

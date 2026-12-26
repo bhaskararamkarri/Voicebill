@@ -2,8 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildExtractionSystemPrompt,
+  buildFinalBill,
   buildSummarySpeech,
   parseAndNormalizeBill,
+  splitTranscriptIntoBatches,
   stripCodeFences,
 } from "../src/billUtils.js";
 
@@ -78,8 +80,8 @@ test("buildSummarySpeech generates natural Telugu, Hindi, and English strings", 
 
 test("parseAndNormalizeBill keeps mixed listed and unlisted items and ignores guessed prices", () => {
   const prompt = buildExtractionSystemPrompt(SAMPLE_CATALOG, "en");
-  assert.match(prompt, /NEVER drop or ignore an item/i);
-  assert.match(prompt, /default to "pcs"/i);
+  assert.match(prompt, /NEVER drop.*ignore an item/i);
+  assert.match(prompt, /Default "unit" to "pcs"/i);
   assert.match(prompt, /"Maggi"/);
 
   const llmOutput = JSON.stringify({
@@ -123,4 +125,52 @@ test("parseAndNormalizeBill keeps mixed listed and unlisted items and ignores gu
 
   assert.equal(bill.grand_total, 120);
   assert.equal(bill.summary_speech, "Total bill is 120 rupees. 2 items need a price.");
+});
+
+test("splitTranscriptIntoBatches preserves all 32 Telugu items and decimal quantities", () => {
+  const longTelugu =
+    "బియ్యం, గోధుమపిండి 1 kg, మైదాపిండి 1 kg, శనగపిండి 1 kg, బియ్యంపిండి 1 kg, ఉప్మా రవ్వ, అటుకులు, సగ్గుబియ్యం, కందిపప్పు, మినపప్పు, పెసరపప్పు, పెసలు, శనగపప్పు, శనగలు, పట్నాల పప్పు, పసుపు, ఆవాలు, జీలకర్ర, ధనియాలు, మెంతులు, ఇంగువ, ఎండుమిర్చి, పంచదార, బెల్లం, నూనె, నువ్వులు, వేరుశెనగపప్పు, జీడిపప్పు, సబ్బు, tea పొడి, అగ్గిపిండి, అగరబత్తులు.";
+
+  const batches = splitTranscriptIntoBatches(longTelugu, 15);
+  assert.equal(batches.length, 3);
+
+  const recombined = batches.flatMap((b) => b.split(",").map((s) => s.trim()).filter(Boolean));
+  assert.equal(recombined.length, 32);
+
+  // Decimal numbers stay intact
+  const decimalBatches = splitTranscriptIntoBatches("1.5 kg rice, 0.5 liter oil", 15);
+  assert.equal(decimalBatches.length, 1);
+  assert.equal(decimalBatches[0], "1.5 kg rice, 0.5 liter oil");
+});
+
+test("parseAndNormalizeBill matches bilingual catalog names and merges duplicate items", () => {
+  const llmOutput = JSON.stringify({
+    items: [
+      { name: "బియ్యం (Sona Masoori Rice)", qty: 2, unit: "kg", price_missing: false },
+      { name: "ఆవాలు (Mustard Seeds)", qty: 1, unit: "pcs", price_missing: true },
+    ],
+  });
+
+  const bill = parseAndNormalizeBill(llmOutput, "2 kg biyyam, mustard seeds", SAMPLE_CATALOG, "te");
+  assert.equal(bill.items.length, 2);
+  assert.equal(bill.items[0].name, "Sona Masoori Rice");
+  assert.equal(bill.items[0].unit_price, 60);
+  assert.equal(bill.items[0].line_total, 120);
+  assert.equal(bill.items[1].name, "ఆవాలు (Mustard Seeds)");
+  assert.equal(bill.items[1].price_missing, true);
+  assert.equal(bill.grand_total, 120);
+
+  // Merging duplicates across batches
+  const merged = buildFinalBill(
+    [
+      { name: "Sona Masoori Rice", qty: 2, unit: "kg", unit_price: 60, line_total: 120, price_missing: false },
+      { name: "Sona Masoori Rice", qty: 1, unit: "kg", unit_price: 60, line_total: 60, price_missing: false },
+    ],
+    "rice x3",
+    "en"
+  );
+  assert.equal(merged.items.length, 1);
+  assert.equal(merged.items[0].qty, 3);
+  assert.equal(merged.items[0].line_total, 180);
+  assert.equal(merged.grand_total, 180);
 });

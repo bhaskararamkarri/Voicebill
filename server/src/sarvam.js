@@ -1,7 +1,13 @@
-import { buildExtractionSystemPrompt, resolveLanguage } from "./billUtils.js";
+import {
+  buildExtractionSystemPrompt,
+  parseExtractedItems,
+  resolveLanguage,
+  splitTranscriptIntoBatches,
+} from "./billUtils.js";
 
 const SARVAM_BASE_URL = "https://api.sarvam.ai";
 const DEFAULT_TIMEOUT_MS = 30000;
+const LLM_TIMEOUT_MS = 60000;
 
 export class SarvamApiError extends Error {
   constructor(message, { stage, status = 502, userMessage } = {}) {
@@ -185,7 +191,7 @@ export async function extractBillItems({
       },
     ],
     temperature: 0.1,
-    max_tokens: 1500,
+    max_tokens: 8192,
     reasoning_effort: null,
     response_format: { type: "json_object" },
   };
@@ -199,6 +205,7 @@ export async function extractBillItems({
         "api-subscription-key": apiKey,
       },
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
     },
     {
       stage: "llm",
@@ -207,16 +214,65 @@ export async function extractBillItems({
     }
   );
 
-  const content = data?.choices?.[0]?.message?.content;
+  const choice = data?.choices?.[0];
+  if (choice?.finish_reason === "length") {
+    throw new SarvamApiError("Sarvam 105B response hit max_tokens", {
+      stage: "llm",
+      status: 502,
+      userMessage: "The bill list was too long to parse in one pass. Please tap Retry Bill.",
+    });
+  }
+
+  const content = choice?.message?.content;
   if (!content || typeof content !== "string") {
     throw new SarvamApiError("Empty content returned by Sarvam 105B", {
       stage: "llm",
       status: 502,
-      userMessage: "The AI could not generate the bill items right now. Please try again.",
+      userMessage: "The AI could not generate the bill items right now. Please tap Retry Bill.",
     });
   }
 
   return content;
+}
+
+/**
+ * Automatically batches long transcripts (e.g., 30-100+ items) into groups of <=15 items
+ * so Sarvam 105B never drops items or hits output token caps.
+ */
+export async function extractBillBatches({
+  transcript,
+  catalog,
+  language = "en",
+  apiKey,
+  model = process.env.SARVAM_LLM_MODEL || "sarvam-105b",
+  fetchFn = fetch,
+}) {
+  const batches = splitTranscriptIntoBatches(transcript, 15);
+  const allItems = [];
+
+  for (const batchTranscript of batches) {
+    const rawContent = await extractBillItems({
+      transcript: batchTranscript,
+      catalog,
+      language,
+      apiKey,
+      model,
+      fetchFn,
+    });
+
+    try {
+      const parsedItems = parseExtractedItems(rawContent, catalog);
+      allItems.push(...parsedItems);
+    } catch (parseErr) {
+      throw new SarvamApiError(parseErr.message, {
+        stage: "llm",
+        status: 502,
+        userMessage: "The AI returned an unreadable bill format. Please tap Retry Bill.",
+      });
+    }
+  }
+
+  return allItems;
 }
 
 /**

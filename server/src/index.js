@@ -6,13 +6,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  buildFinalBill,
   buildSummarySpeech,
-  parseAndNormalizeBill,
   resolveLanguage,
 } from "./billUtils.js";
 import {
   SarvamApiError,
-  extractBillItems,
+  extractBillBatches,
   synthesizeSpeech,
   transcribeAudio,
 } from "./sarvam.js";
@@ -98,8 +98,8 @@ export function createApp({
     detectedLanguage = null,
     resolvedKey,
   }) {
-    // Call 2: Sarvam 105B LLM (Structured JSON extraction against catalog.json)
-    const rawBillContent = await extractBillItems({
+    // Call 2: Sarvam 105B LLM (batched compact extraction against catalog.json)
+    const extractedItems = await extractBillBatches({
       transcript,
       catalog,
       language: language.key,
@@ -107,21 +107,7 @@ export function createApp({
       fetchFn,
     });
 
-    let bill;
-    try {
-      bill = parseAndNormalizeBill(
-        rawBillContent,
-        transcript,
-        catalog,
-        language.key
-      );
-    } catch (parseErr) {
-      throw new SarvamApiError(parseErr.message, {
-        stage: "llm",
-        status: 502,
-        userMessage: "The AI returned an unreadable bill format. Please try speaking again.",
-      });
-    }
+    const bill = buildFinalBill(extractedItems, transcript, language.key);
 
     // Call 3: Sarvam Bulbul v3 TTS (Read out final bill total)
     // Gracefully return bill JSON even if TTS fails so the shopkeeper isn't blocked.

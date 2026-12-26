@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { AlertCircle, Minus, Plus, X } from "lucide-react";
+import { AlertCircle, Minus, Plus, RotateCcw, X } from "lucide-react";
 import { cn } from "../lib/utils.js";
 import { formatINR } from "../utils/format.js";
 
@@ -11,6 +11,8 @@ const SAMPLE_PROMPTS = [
 
 export default function ReceiptTable({
   items,
+  canRetryBill = false,
+  onRetryBill,
   onUpdateQty,
   onUpdatePrice,
   onDeleteItem,
@@ -24,6 +26,28 @@ export default function ReceiptTable({
   });
 
   if (items.length === 0) {
+    if (canRetryBill && onRetryBill) {
+      return (
+        <div className="px-5 py-10 text-center sm:py-12">
+          <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
+            Your transcript is saved
+          </p>
+          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+            Tap below to extract all items without re-recording.
+          </p>
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.96 }}
+            onClick={onRetryBill}
+            className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Retry Bill Extraction
+          </motion.button>
+        </div>
+      );
+    }
+
     return (
       <div className="px-5 py-10 text-center sm:py-12">
         <p className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
@@ -92,7 +116,7 @@ export default function ReceiptTable({
               >
                 {/* Item name + unit */}
                 <div className="min-w-0 pr-1">
-                  <p className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                  <p className="line-clamp-2 break-words text-sm font-semibold leading-snug text-zinc-900 dark:text-zinc-100">
                     {item.name}
                   </p>
                   <div className="mt-0.5 flex flex-wrap items-center gap-1.5">

@@ -42,6 +42,7 @@ export default function App() {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [error, setError] = useState(null);
   const [warning, setWarning] = useState(null);
+  const [lastBillFailed, setLastBillFailed] = useState(false);
 
   // Cached TTS audio state so Replay is instant when nothing changed
   const [cachedAudio, setCachedAudio] = useState(null);
@@ -138,6 +139,68 @@ export default function App() {
     setIsTranscribingChunk(false);
   };
 
+  const requestBillFromTranscript = async (combinedTranscript, sessionId) => {
+    const activeLanguage = languageRef.current;
+    setIsProcessing(true);
+    setError(null);
+    setWarning(null);
+    setLastBillFailed(false);
+
+    try {
+      const response = await fetch(`${API_BASE}/api/bill-from-transcript`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          transcript: combinedTranscript,
+          language: activeLanguage,
+          detected_language: detectedLangRef.current || detectedLanguage,
+        }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+      if (sessionId !== sessionIdRef.current) return;
+      if (!response.ok) {
+        throw new Error(data.error || "Could not create the bill. Please tap Retry Bill.");
+      }
+
+      const nextItems = withRowIds(Array.isArray(data.items) ? data.items : []);
+      const totals = computeBillTotals(nextItems);
+
+      setTranscript(data.transcript || combinedTranscript);
+      setDetectedLanguage(data.detected_language || detectedLangRef.current || null);
+      setItems(totals.items);
+
+      if (totals.items.length === 0) {
+        setLastBillFailed(true);
+        setWarning("No items were extracted from the transcript. Tap Retry Bill to try again.");
+      }
+
+      if (data.tts_warning) {
+        setWarning(data.tts_warning);
+      }
+
+      if (data.audio_base64) {
+        const signature = `${totals.grandTotal}|${activeLanguage}|${totals.missingPriceCount}`;
+        setCachedAudio({
+          signature,
+          base64: data.audio_base64,
+          mime: data.audio_mime || "audio/wav",
+        });
+        await playBase64Audio(data.audio_base64, data.audio_mime || "audio/wav");
+      } else {
+        setCachedAudio(null);
+      }
+    } catch (err) {
+      if (sessionId !== sessionIdRef.current) return;
+      setLastBillFailed(true);
+      setError(err.message || "Something went wrong while creating your bill.");
+    } finally {
+      if (sessionId === sessionIdRef.current) {
+        setIsProcessing(false);
+      }
+    }
+  };
+
   const finalizeBillFromTranscript = async (sessionId) => {
     if (sessionId !== sessionIdRef.current) return;
     waitingForFinalRef.current = false;
@@ -158,55 +221,13 @@ export default function App() {
       return;
     }
 
-    const activeLanguage = languageRef.current;
+    await requestBillFromTranscript(combinedTranscript, sessionId);
+  };
 
-    try {
-      const response = await fetch(`${API_BASE}/api/bill-from-transcript`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          transcript: combinedTranscript,
-          language: activeLanguage,
-          detected_language: detectedLangRef.current,
-        }),
-      });
-
-      const data = await response.json().catch(() => ({}));
-      if (sessionId !== sessionIdRef.current) return;
-      if (!response.ok) {
-        throw new Error(data.error || "Could not create the bill. Please try again.");
-      }
-
-      const nextItems = withRowIds(Array.isArray(data.items) ? data.items : []);
-      const totals = computeBillTotals(nextItems);
-
-      setTranscript(data.transcript || combinedTranscript);
-      setDetectedLanguage(data.detected_language || detectedLangRef.current || null);
-      setItems(totals.items);
-
-      if (data.tts_warning) {
-        setWarning(data.tts_warning);
-      }
-
-      if (data.audio_base64) {
-        const signature = `${totals.grandTotal}|${activeLanguage}|${totals.missingPriceCount}`;
-        setCachedAudio({
-          signature,
-          base64: data.audio_base64,
-          mime: data.audio_mime || "audio/wav",
-        });
-        await playBase64Audio(data.audio_base64, data.audio_mime || "audio/wav");
-      } else {
-        setCachedAudio(null);
-      }
-    } catch (err) {
-      if (sessionId !== sessionIdRef.current) return;
-      setError(err.message || "Something went wrong while creating your bill.");
-    } finally {
-      if (sessionId === sessionIdRef.current) {
-        setIsProcessing(false);
-      }
-    }
+  const handleRetryBill = () => {
+    const saved = transcript.trim();
+    if (!saved || isProcessing) return;
+    requestBillFromTranscript(saved, sessionIdRef.current);
   };
 
   const drainChunkQueue = async (sessionId) => {
@@ -271,6 +292,7 @@ export default function App() {
     setDetectedLanguage(null);
     setError(null);
     setWarning(null);
+    setLastBillFailed(false);
   };
 
   const handleAudioChunk = (blob) => {
@@ -391,9 +413,12 @@ export default function App() {
     setCachedAudio(null);
     setError(null);
     setWarning(null);
+    setLastBillFailed(false);
     setIsSpeaking(false);
     setIsProcessing(false);
   };
+
+  const canRetryBill = Boolean(transcript.trim()) && !isProcessing && !recordingState.isRecording && (lastBillFailed || computedItems.length === 0);
 
   return (
     <div className="ambient-dots min-h-screen bg-paper pb-12 transition-colors duration-200 dark:bg-zinc-950">
@@ -426,6 +451,8 @@ export default function App() {
           detectedLanguage={detectedLanguage}
           error={error}
           warning={warning}
+          canRetryBill={canRetryBill}
+          onRetryBill={handleRetryBill}
           onDismissError={() => setError(null)}
           onDismissWarning={() => setWarning(null)}
         />
@@ -434,6 +461,8 @@ export default function App() {
         <section className="print-receipt overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-card transition-colors duration-200 dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-card-dark">
           <ReceiptTable
             items={computedItems}
+            canRetryBill={canRetryBill}
+            onRetryBill={handleRetryBill}
             onUpdateQty={handleUpdateQty}
             onUpdatePrice={handleUpdatePrice}
             onDeleteItem={handleDeleteItem}
