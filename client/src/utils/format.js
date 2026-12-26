@@ -23,7 +23,7 @@ export function formatINR(amount) {
 
 export function formatTimer(seconds) {
   const safe = Math.max(0, Math.floor(seconds));
-  const mins = Math.floor(safe / 60);
+  const mins = String(Math.floor(safe / 60)).padStart(2, "0");
   const secs = String(safe % 60).padStart(2, "0");
   return `${mins}:${secs}`;
 }

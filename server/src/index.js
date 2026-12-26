@@ -92,6 +92,135 @@ export function createApp({
     res.json({ items: catalog });
   });
 
+  async function generateBillFromTranscript({
+    transcript,
+    language,
+    detectedLanguage = null,
+    resolvedKey,
+  }) {
+    // Call 2: Sarvam 105B LLM (Structured JSON extraction against catalog.json)
+    const rawBillContent = await extractBillItems({
+      transcript,
+      catalog,
+      language: language.key,
+      apiKey: resolvedKey,
+      fetchFn,
+    });
+
+    let bill;
+    try {
+      bill = parseAndNormalizeBill(
+        rawBillContent,
+        transcript,
+        catalog,
+        language.key
+      );
+    } catch (parseErr) {
+      throw new SarvamApiError(parseErr.message, {
+        stage: "llm",
+        status: 502,
+        userMessage: "The AI returned an unreadable bill format. Please try speaking again.",
+      });
+    }
+
+    // Call 3: Sarvam Bulbul v3 TTS (Read out final bill total)
+    // Gracefully return bill JSON even if TTS fails so the shopkeeper isn't blocked.
+    let audioBase64 = null;
+    let audioMime = "audio/wav";
+    let ttsWarning = null;
+
+    try {
+      const ttsResult = await synthesizeSpeech({
+        text: bill.summary_speech,
+        language: language.key,
+        apiKey: resolvedKey,
+        fetchFn,
+      });
+      audioBase64 = ttsResult.audio_base64;
+      audioMime = ttsResult.audio_mime;
+    } catch (ttsErr) {
+      ttsWarning =
+        ttsErr instanceof SarvamApiError
+          ? ttsErr.userMessage
+          : "Bill created, but voice readout failed to load.";
+    }
+
+    return {
+      ...bill,
+      detected_language: detectedLanguage,
+      tts_language: language.code,
+      audio_base64: audioBase64,
+      audio_mime: audioBase64 ? audioMime : null,
+      tts_warning: ttsWarning,
+    };
+  }
+
+  // Lightweight chunk transcription endpoint for unlimited recording via 25s chunks
+  app.post("/api/transcribe", upload.single("audio"), async (req, res, next) => {
+    try {
+      const resolvedKey = requireApiKey(res);
+      if (!resolvedKey) return;
+
+      if (!req.file || !req.file.buffer || req.file.buffer.length === 0) {
+        res.status(400).json({
+          error: "No audio chunk received.",
+          stage: "validation",
+        });
+        return;
+      }
+
+      const sttResult = await transcribeAudio({
+        buffer: req.file.buffer,
+        mimetype: req.file.mimetype,
+        originalname: req.file.originalname,
+        apiKey: resolvedKey,
+        allowEmpty: true,
+        fetchFn,
+      });
+
+      res.json({
+        transcript: sttResult.transcript,
+        language_code: sttResult.language_code,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Generate bill + TTS from accumulated transcript (after final chunk is transcribed)
+  app.post("/api/bill-from-transcript", async (req, res, next) => {
+    try {
+      const resolvedKey = requireApiKey(res);
+      if (!resolvedKey) return;
+
+      const transcript = String(req.body?.transcript || "").trim();
+      if (!transcript) {
+        res.status(400).json({
+          error: "Could not hear any speech clearly. Please tap the mic and speak a bit closer.",
+          stage: "validation",
+        });
+        return;
+      }
+
+      const language = resolveLanguage(req.body?.language || "en");
+      const detectedLanguage = req.body?.detected_language
+        ? String(req.body.detected_language).trim()
+        : null;
+
+      const payload = await generateBillFromTranscript({
+        transcript,
+        language,
+        detectedLanguage,
+        resolvedKey,
+      });
+
+      res.json(payload);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Full single-request endpoint kept intact for backwards compatibility
   app.post("/api/voice-bill", upload.single("audio"), async (req, res, next) => {
     try {
       const resolvedKey = requireApiKey(res);
@@ -116,61 +245,14 @@ export function createApp({
         fetchFn,
       });
 
-      // Call 2: Sarvam 105B LLM (Structured JSON extraction against catalog.json)
-      const rawBillContent = await extractBillItems({
+      const payload = await generateBillFromTranscript({
         transcript: sttResult.transcript,
-        catalog,
-        language: language.key,
-        apiKey: resolvedKey,
-        fetchFn,
+        language,
+        detectedLanguage: sttResult.language_code,
+        resolvedKey,
       });
 
-      let bill;
-      try {
-        bill = parseAndNormalizeBill(
-          rawBillContent,
-          sttResult.transcript,
-          catalog,
-          language.key
-        );
-      } catch (parseErr) {
-        throw new SarvamApiError(parseErr.message, {
-          stage: "llm",
-          status: 502,
-          userMessage: "The AI returned an unreadable bill format. Please try speaking again.",
-        });
-      }
-
-      // Call 3: Sarvam Bulbul v3 TTS (Read out final bill total)
-      // Gracefully return bill JSON even if TTS fails so the shopkeeper isn't blocked.
-      let audioBase64 = null;
-      let audioMime = "audio/wav";
-      let ttsWarning = null;
-
-      try {
-        const ttsResult = await synthesizeSpeech({
-          text: bill.summary_speech,
-          language: language.key,
-          apiKey: resolvedKey,
-          fetchFn,
-        });
-        audioBase64 = ttsResult.audio_base64;
-        audioMime = ttsResult.audio_mime;
-      } catch (ttsErr) {
-        ttsWarning =
-          ttsErr instanceof SarvamApiError
-            ? ttsErr.userMessage
-            : "Bill created, but voice readout failed to load.";
-      }
-
-      res.json({
-        ...bill,
-        detected_language: sttResult.language_code,
-        tts_language: language.code,
-        audio_base64: audioBase64,
-        audio_mime: audioBase64 ? audioMime : null,
-        tts_warning: ttsWarning,
-      });
+      res.json(payload);
     } catch (err) {
       next(err);
     }

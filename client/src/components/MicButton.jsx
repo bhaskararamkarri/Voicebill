@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2, Mic, Square } from "lucide-react";
 import { formatTimer } from "../utils/format.js";
 
-const MAX_RECORD_SECONDS = 28;
+// Safely under Sarvam Saaras REST API's 30-second per-request limit
+const CHUNK_INTERVAL_MS = 25000;
 const HOLD_THRESHOLD_MS = 380;
+const MIN_CHUNK_BYTES = 400;
 
 function pickSupportedMimeType() {
   if (typeof MediaRecorder === "undefined" || !MediaRecorder.isTypeSupported) {
@@ -19,42 +21,131 @@ function pickSupportedMimeType() {
   return candidates.find((type) => MediaRecorder.isTypeSupported(type)) || "";
 }
 
-export default function MicButton({ isProcessing, onRecordingComplete, onError }) {
+export default function MicButton({
+  isProcessing,
+  isTranscribingChunk,
+  onSessionStart,
+  onAudioChunk,
+  onSessionStop,
+  onError,
+}) {
   const [isRecording, setIsRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
 
   const recorderRef = useRef(null);
   const streamRef = useRef(null);
-  const chunksRef = useRef([]);
+  const mimeTypeRef = useRef("");
   const timerRef = useRef(null);
-  const autoStopRef = useRef(null);
+  const chunkTimerRef = useRef(null);
+  const isRecordingRef = useRef(false);
   const pressStartRef = useRef(0);
   const startedOnDownRef = useRef(false);
 
-  const cleanupStream = () => {
+  const stopTimers = () => {
     clearInterval(timerRef.current);
-    clearTimeout(autoStopRef.current);
+    clearTimeout(chunkTimerRef.current);
     timerRef.current = null;
-    autoStopRef.current = null;
+    chunkTimerRef.current = null;
+  };
+
+  const cleanupStream = () => {
+    stopTimers();
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
     }
   };
 
-  useEffect(() => () => cleanupStream(), []);
-
-  const stopRecording = () => {
+  useEffect(() => () => {
+    isRecordingRef.current = false;
     const recorder = recorderRef.current;
     if (recorder && recorder.state !== "inactive") {
-      recorder.stop();
+      try {
+        recorder.stop();
+      } catch {
+        // Ignore teardown errors on unmount
+      }
     }
-    setIsRecording(false);
     cleanupStream();
+  }, []);
+
+  const startSegment = (stream, mimeType) => {
+    const recorder = mimeType
+      ? new MediaRecorder(stream, { mimeType })
+      : new MediaRecorder(stream);
+
+    const segmentChunks = [];
+    let isFinalSegment = false;
+
+    // Attach helper flag so stopRecording() can mark this exact segment as final
+    recorder._markFinal = () => {
+      isFinalSegment = true;
+    };
+
+    recorder.ondataavailable = (event) => {
+      if (event.data && event.data.size > 0) {
+        segmentChunks.push(event.data);
+      }
+    };
+
+    recorder.onstop = () => {
+      const finalMime = recorder.mimeType || mimeType || "audio/webm";
+      const blob = new Blob(segmentChunks, { type: finalMime });
+
+      if (blob.size >= MIN_CHUNK_BYTES) {
+        onAudioChunk?.(blob);
+      }
+
+      if (isFinalSegment) {
+        cleanupStream();
+        onSessionStop?.();
+      }
+    };
+
+    recorder.onerror = () => {
+      if (isFinalSegment) return;
+      isRecordingRef.current = false;
+      setIsRecording(false);
+      cleanupStream();
+      onError?.("Microphone recording failed. Please try again.");
+    };
+
+    recorderRef.current = recorder;
+    recorder.start(250);
+
+    // Automatically rotate to a fresh MediaRecorder segment every 25s
+    // on the same active MediaStream so there is no permission re-prompt.
+    clearTimeout(chunkTimerRef.current);
+    chunkTimerRef.current = setTimeout(() => {
+      if (!isRecordingRef.current || !streamRef.current) return;
+      const previous = recorderRef.current;
+      // Start the next segment immediately so audio stays seamless,
+      // then stop the previous one to finalize and emit its standalone blob.
+      startSegment(streamRef.current, mimeTypeRef.current);
+      if (previous && previous.state !== "inactive") {
+        previous.stop();
+      }
+    }, CHUNK_INTERVAL_MS);
+  };
+
+  const stopRecording = () => {
+    if (!isRecordingRef.current) return;
+    isRecordingRef.current = false;
+    setIsRecording(false);
+    stopTimers();
+
+    const recorder = recorderRef.current;
+    if (recorder && recorder.state !== "inactive") {
+      recorder._markFinal?.();
+      recorder.stop();
+    } else {
+      cleanupStream();
+      onSessionStop?.();
+    }
   };
 
   const startRecording = async () => {
-    if (isProcessing || isRecording) return;
+    if (isProcessing || isRecordingRef.current) return;
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       onError?.("Your browser does not support microphone recording. Please use Chrome, Edge, or Safari.");
@@ -71,51 +162,22 @@ export default function MicButton({ isProcessing, onRecordingComplete, onError }
       });
 
       const mimeType = pickSupportedMimeType();
-      const recorder = mimeType
-        ? new MediaRecorder(stream, { mimeType })
-        : new MediaRecorder(stream);
-
-      chunksRef.current = [];
       streamRef.current = stream;
-      recorderRef.current = recorder;
+      mimeTypeRef.current = mimeType;
+      isRecordingRef.current = true;
 
-      recorder.ondataavailable = (event) => {
-        if (event.data && event.data.size > 0) {
-          chunksRef.current.push(event.data);
-        }
-      };
-
-      recorder.onstop = () => {
-        const finalMime = recorder.mimeType || mimeType || "audio/webm";
-        const blob = new Blob(chunksRef.current, { type: finalMime });
-        chunksRef.current = [];
-        cleanupStream();
-        if (blob.size < 400) {
-          onError?.("Recording was too short. Tap or hold the mic and speak your items clearly.");
-          return;
-        }
-        onRecordingComplete?.(blob);
-      };
-
-      recorder.onerror = () => {
-        cleanupStream();
-        setIsRecording(false);
-        onError?.("Microphone recording failed. Please try again.");
-      };
-
-      recorder.start(200);
+      onSessionStart?.();
       setIsRecording(true);
       setElapsed(0);
       onError?.(null);
 
+      startSegment(stream, mimeType);
+
       timerRef.current = setInterval(() => {
         setElapsed((prev) => prev + 1);
       }, 1000);
-
-      autoStopRef.current = setTimeout(() => {
-        stopRecording();
-      }, MAX_RECORD_SECONDS * 1000);
     } catch (err) {
+      isRecordingRef.current = false;
       cleanupStream();
       setIsRecording(false);
       if (err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError") {
@@ -132,7 +194,7 @@ export default function MicButton({ isProcessing, onRecordingComplete, onError }
     if (isProcessing || e.button > 0) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
     pressStartRef.current = Date.now();
-    if (!isRecording) {
+    if (!isRecordingRef.current) {
       startedOnDownRef.current = true;
       startRecording();
     } else {
@@ -144,9 +206,8 @@ export default function MicButton({ isProcessing, onRecordingComplete, onError }
     if (isProcessing) return;
     const heldMs = Date.now() - pressStartRef.current;
 
-    if (isRecording) {
-      // If user held down to speak (walkie-talkie style), stop on release.
-      // If user tapped once to start, keep listening until they tap again.
+    if (isRecordingRef.current) {
+      // Hold-to-speak releases to stop; single tap keeps recording until Stop is tapped.
       if (!startedOnDownRef.current || heldMs >= HOLD_THRESHOLD_MS) {
         stopRecording();
       }
@@ -156,7 +217,7 @@ export default function MicButton({ isProcessing, onRecordingComplete, onError }
   const handleKeyDown = (e) => {
     if (e.key === " " || e.key === "Enter") {
       e.preventDefault();
-      if (isRecording) {
+      if (isRecordingRef.current) {
         stopRecording();
       } else {
         startRecording();
@@ -167,13 +228,15 @@ export default function MicButton({ isProcessing, onRecordingComplete, onError }
   const stateLabel = isProcessing
     ? "Creating Bill..."
     : isRecording
-    ? `Listening... ${formatTimer(elapsed)} / 0:${MAX_RECORD_SECONDS}`
+    ? `Listening... ${formatTimer(elapsed)}`
     : "Tap or Hold to Speak";
 
   const helperLabel = isProcessing
     ? "Understanding items & calculating ₹ total"
     : isRecording
-    ? "Tap again or release to generate bill"
+    ? isTranscribingChunk
+      ? "Transcribing speech live · Tap Stop when done"
+      : "No time limit · Tap Stop when done"
     : "Speak in Telugu, Hindi, English, or mix";
 
   return (
@@ -195,7 +258,7 @@ export default function MicButton({ isProcessing, onRecordingComplete, onError }
           onPointerDown={handlePointerDown}
           onPointerUp={handlePointerUp}
           onPointerCancel={() => {
-            if (isRecording) stopRecording();
+            if (isRecordingRef.current) stopRecording();
           }}
           onKeyDown={handleKeyDown}
           aria-label={isRecording ? "Stop recording" : "Start speaking your bill"}
@@ -218,7 +281,7 @@ export default function MicButton({ isProcessing, onRecordingComplete, onError }
       </div>
 
       <p
-        className={`mt-4 text-base font-bold tracking-tight ${
+        className={`mt-4 text-base font-bold tracking-tight tabular-nums ${
           isRecording
             ? "text-red-600"
             : isProcessing

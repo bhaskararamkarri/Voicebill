@@ -232,3 +232,110 @@ test("POST /api/tts returns base64 audio for live replay", async () => {
     await srv.close();
   }
 });
+
+test("POST /api/transcribe transcribes a chunk and allows empty silence chunks", async () => {
+  let callIndex = 0;
+  const srv = await startTestServer({
+    apiKey: "secret-test-key",
+    fetchFn: async (url, init) => {
+      assert.equal(String(url), "https://api.sarvam.ai/speech-to-text");
+      assert.equal(init.body.get("model"), "saaras:v4");
+      callIndex += 1;
+      if (callIndex === 1) {
+        return makeJsonResponse({
+          transcript: "2 kg Sona Masoori rice",
+          language_code: "en-IN",
+        });
+      }
+      return makeJsonResponse({ transcript: "", language_code: null });
+    },
+  });
+
+  try {
+    const res1 = await fetch(`${srv.url}/api/transcribe`, {
+      method: "POST",
+      body: createAudioForm("en"),
+    });
+    assert.equal(res1.status, 200);
+    const data1 = await res1.json();
+    assert.equal(data1.transcript, "2 kg Sona Masoori rice");
+    assert.equal(data1.language_code, "en-IN");
+
+    const res2 = await fetch(`${srv.url}/api/transcribe`, {
+      method: "POST",
+      body: createAudioForm("en"),
+    });
+    assert.equal(res2.status, 200);
+    const data2 = await res2.json();
+    assert.equal(data2.transcript, "");
+  } finally {
+    await srv.close();
+  }
+});
+
+test("POST /api/bill-from-transcript runs 105B + Bulbul v3 and validates empty transcript", async () => {
+  const srv = await startTestServer({
+    apiKey: "secret-test-key",
+    fetchFn: async (url, init) => {
+      if (String(url) === "https://api.sarvam.ai/v2/chat/completions") {
+        const body = JSON.parse(init.body);
+        assert.equal(body.model, "sarvam-105b");
+        assert.match(body.messages[1].content, /2 kg rice.*1 packet Maggi/);
+        return makeJsonResponse({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  transcript: "2 kg rice and 1 packet Maggi",
+                  items: [
+                    { name: "Sona Masoori Rice", qty: 2, unit: "kg", unit_price: 60, line_total: 120, price_missing: false },
+                    { name: "Maggi", qty: 1, unit: "packet", unit_price: 0, line_total: 0, price_missing: true },
+                  ],
+                  grand_total: 120,
+                  summary_speech: "ignored",
+                }),
+              },
+            },
+          ],
+        });
+      }
+      if (String(url) === "https://api.sarvam.ai/text-to-speech") {
+        const body = JSON.parse(init.body);
+        assert.equal(body.language_code, "en-IN");
+        return makeJsonResponse({ audios: ["UklGRiAAAABXQVZF"] });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    },
+  });
+
+  try {
+    const emptyRes = await fetch(`${srv.url}/api/bill-from-transcript`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ transcript: "   ", language: "en" }),
+    });
+    assert.equal(emptyRes.status, 400);
+
+    const res = await fetch(`${srv.url}/api/bill-from-transcript`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        transcript: "2 kg rice and 1 packet Maggi",
+        language: "en",
+        detected_language: "en-IN",
+      }),
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.items.length, 2);
+    assert.equal(data.grand_total, 120);
+    assert.equal(data.detected_language, "en-IN");
+    assert.equal(data.tts_language, "en-IN");
+    assert.equal(data.audio_base64, "UklGRiAAAABXQVZF");
+    assert.equal(data.audio_mime, "audio/wav");
+    assert.equal(data.tts_warning, null);
+    assert.equal(data.items[1].price_missing, true);
+  } finally {
+    await srv.close();
+  }
+});

@@ -114,6 +114,7 @@ export async function transcribeAudio({
   originalname = "recording.webm",
   apiKey,
   model = process.env.SARVAM_STT_MODEL || "saaras:v4",
+  allowEmpty = false,
   fetchFn = fetch,
 }) {
   const cleanMime = String(mimetype || "audio/webm").split(";")[0].trim() || "audio/webm";
@@ -143,7 +144,7 @@ export async function transcribeAudio({
   );
 
   const transcript = String(data?.transcript || "").trim();
-  if (!transcript) {
+  if (!transcript && !allowEmpty) {
     throw new SarvamApiError("Empty transcript returned by Saaras", {
       stage: "stt",
       status: 422,

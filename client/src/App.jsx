@@ -29,6 +29,7 @@ export default function App() {
   const [transcript, setTranscript] = useState("");
   const [detectedLanguage, setDetectedLanguage] = useState(null);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isTranscribingChunk, setIsTranscribingChunk] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [error, setError] = useState(null);
   const [warning, setWarning] = useState(null);
@@ -37,6 +38,21 @@ export default function App() {
   const [cachedAudio, setCachedAudio] = useState(null); // { signature, base64, mime }
   const audioRef = useRef(null);
   const audioUrlRef = useRef(null);
+
+  // Sequential chunk transcription queue for unlimited recording duration
+  const chunkQueueRef = useRef([]);
+  const isTranscribingRef = useRef(false);
+  const transcriptPartsRef = useRef([]);
+  const detectedLangRef = useRef(null);
+  const chunkCountRef = useRef(0);
+  const sessionErrorRef = useRef(null);
+  const waitingForFinalRef = useRef(false);
+  const sessionIdRef = useRef(0);
+  const languageRef = useRef(language);
+
+  useEffect(() => {
+    languageRef.current = language;
+  }, [language]);
 
   useEffect(() => {
     fetch(`${API_BASE}/api/catalog`)
@@ -84,27 +100,53 @@ export default function App() {
     }
   };
 
-  const handleRecordingComplete = async (blob) => {
-    setIsProcessing(true);
-    setError(null);
-    setWarning(null);
+  const resetChunkSession = () => {
+    sessionIdRef.current += 1;
+    chunkQueueRef.current = [];
+    isTranscribingRef.current = false;
+    transcriptPartsRef.current = [];
+    detectedLangRef.current = null;
+    chunkCountRef.current = 0;
+    sessionErrorRef.current = null;
+    waitingForFinalRef.current = false;
+    setIsTranscribingChunk(false);
+  };
+
+  const finalizeBillFromTranscript = async (sessionId) => {
+    if (sessionId !== sessionIdRef.current) return;
+    waitingForFinalRef.current = false;
+
+    const combinedTranscript = transcriptPartsRef.current.join(" ").trim();
+    if (chunkCountRef.current === 0) {
+      setError("Recording was too short. Tap or hold the mic and speak your items clearly.");
+      setIsProcessing(false);
+      return;
+    }
+
+    if (!combinedTranscript) {
+      setError(
+        sessionErrorRef.current ||
+          "Could not hear any speech clearly. Please tap the mic and speak a bit closer."
+      );
+      setIsProcessing(false);
+      return;
+    }
+
+    const activeLanguage = languageRef.current;
 
     try {
-      const formData = new FormData();
-      const ext = blob.type.includes("mp4")
-        ? "mp4"
-        : blob.type.includes("ogg")
-        ? "ogg"
-        : "webm";
-      formData.append("audio", blob, `bill-order.${ext}`);
-      formData.append("language", language);
-
-      const response = await fetch(`${API_BASE}/api/voice-bill`, {
+      const response = await fetch(`${API_BASE}/api/bill-from-transcript`, {
         method: "POST",
-        body: formData,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          transcript: combinedTranscript,
+          language: activeLanguage,
+          detected_language: detectedLangRef.current,
+        }),
       });
 
       const data = await response.json().catch(() => ({}));
+      if (sessionId !== sessionIdRef.current) return;
       if (!response.ok) {
         throw new Error(data.error || "Could not create the bill. Please try again.");
       }
@@ -112,8 +154,8 @@ export default function App() {
       const nextItems = withRowIds(Array.isArray(data.items) ? data.items : []);
       const totals = computeBillTotals(nextItems);
 
-      setTranscript(data.transcript || "");
-      setDetectedLanguage(data.detected_language || null);
+      setTranscript(data.transcript || combinedTranscript);
+      setDetectedLanguage(data.detected_language || detectedLangRef.current || null);
       setItems(totals.items);
 
       if (data.tts_warning) {
@@ -121,7 +163,7 @@ export default function App() {
       }
 
       if (data.audio_base64) {
-        const signature = `${totals.grandTotal}|${language}|${totals.missingPriceCount}`;
+        const signature = `${totals.grandTotal}|${activeLanguage}|${totals.missingPriceCount}`;
         setCachedAudio({
           signature,
           base64: data.audio_base64,
@@ -132,9 +174,96 @@ export default function App() {
         setCachedAudio(null);
       }
     } catch (err) {
+      if (sessionId !== sessionIdRef.current) return;
       setError(err.message || "Something went wrong while creating your bill.");
     } finally {
-      setIsProcessing(false);
+      if (sessionId === sessionIdRef.current) {
+        setIsProcessing(false);
+      }
+    }
+  };
+
+  const drainChunkQueue = async (sessionId) => {
+    if (isTranscribingRef.current || sessionId !== sessionIdRef.current) return;
+    isTranscribingRef.current = true;
+
+    try {
+      while (chunkQueueRef.current.length > 0 && sessionId === sessionIdRef.current) {
+        const blob = chunkQueueRef.current.shift();
+        setIsTranscribingChunk(true);
+
+        try {
+          const formData = new FormData();
+          const ext = blob.type.includes("mp4")
+            ? "mp4"
+            : blob.type.includes("ogg")
+            ? "ogg"
+            : "webm";
+          formData.append("audio", blob, `chunk.${ext}`);
+
+          const response = await fetch(`${API_BASE}/api/transcribe`, {
+            method: "POST",
+            body: formData,
+          });
+
+          const data = await response.json().catch(() => ({}));
+          if (sessionId !== sessionIdRef.current) return;
+
+          if (!response.ok) {
+            throw new Error(data.error || "Could not transcribe an audio chunk.");
+          }
+
+          const piece = String(data.transcript || "").trim();
+          if (piece) {
+            transcriptPartsRef.current.push(piece);
+            setTranscript(transcriptPartsRef.current.join(" "));
+          }
+          if (!detectedLangRef.current && data.language_code) {
+            detectedLangRef.current = data.language_code;
+            setDetectedLanguage(data.language_code);
+          }
+        } catch (err) {
+          if (sessionId !== sessionIdRef.current) return;
+          sessionErrorRef.current = err.message || "Could not transcribe speech.";
+          setWarning(sessionErrorRef.current);
+        }
+      }
+    } finally {
+      if (sessionId === sessionIdRef.current) {
+        isTranscribingRef.current = false;
+        setIsTranscribingChunk(false);
+        if (waitingForFinalRef.current && chunkQueueRef.current.length === 0) {
+          await finalizeBillFromTranscript(sessionId);
+        }
+      }
+    }
+  };
+
+  const handleSessionStart = () => {
+    resetChunkSession();
+    setTranscript("");
+    setDetectedLanguage(null);
+    setError(null);
+    setWarning(null);
+  };
+
+  const handleAudioChunk = (blob) => {
+    const sessionId = sessionIdRef.current;
+    chunkCountRef.current += 1;
+    chunkQueueRef.current.push(blob);
+    drainChunkQueue(sessionId);
+  };
+
+  const handleSessionStop = () => {
+    const sessionId = sessionIdRef.current;
+    waitingForFinalRef.current = true;
+    setIsProcessing(true);
+    setError(null);
+
+    if (!isTranscribingRef.current && chunkQueueRef.current.length === 0) {
+      finalizeBillFromTranscript(sessionId);
+    } else {
+      drainChunkQueue(sessionId);
     }
   };
 
@@ -225,6 +354,7 @@ export default function App() {
   };
 
   const handleNewBill = () => {
+    resetChunkSession();
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current = null;
@@ -236,6 +366,7 @@ export default function App() {
     setError(null);
     setWarning(null);
     setIsSpeaking(false);
+    setIsProcessing(false);
   };
 
   return (
@@ -246,20 +377,28 @@ export default function App() {
         {/* Hero Mic Action */}
         <MicButton
           isProcessing={isProcessing}
-          onRecordingComplete={handleRecordingComplete}
+          isTranscribingChunk={isTranscribingChunk}
+          onSessionStart={handleSessionStart}
+          onAudioChunk={handleAudioChunk}
+          onSessionStop={handleSessionStop}
           onError={setError}
         />
 
         {/* Live Transcript Pill */}
-        {transcript && (
+        {(transcript || isTranscribingChunk) && (
           <div className="no-print mb-4 flex justify-center">
-            <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-emerald-200 bg-white px-4 py-2 text-xs font-medium text-zinc-700 shadow-sm">
+            <div className="inline-flex max-w-full items-start gap-2 rounded-2xl border border-emerald-200 bg-white px-4 py-2 text-xs font-medium text-zinc-700 shadow-sm">
+              {isTranscribingChunk && (
+                <span className="mt-1.5 h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-600" />
+              )}
               {detectedLanguage && (
-                <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-800">
+                <span className="mt-0.5 shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-800">
                   {detectedLanguage}
                 </span>
               )}
-              <span className="truncate">&ldquo;{transcript}&rdquo;</span>
+              <span className="break-words leading-relaxed">
+                {transcript ? <>&ldquo;{transcript}&rdquo;</> : "Listening & transcribing..."}
+              </span>
             </div>
           </div>
         )}
