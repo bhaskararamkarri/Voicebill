@@ -4,6 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
     <title>VoiceBill — Voice Kirana Billing</title>
+    <script>
+      try {
+        if (localStorage.getItem("voicebill-theme") === "dark") {
+          document.documentElement.classList.add("dark");
+        }
+      } catch (_) {}
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -11,7 +18,7 @@
       rel="stylesheet"
     />
   </head>
-  <body class="bg-paper text-ink antialiased selection:bg-emerald-100 selection:text-emerald-900">
+  <body class="bg-paper text-ink antialiased transition-colors duration-200 selection:bg-emerald-100 selection:text-emerald-900 dark:bg-zinc-950 dark:text-zinc-100 dark:selection:bg-emerald-900/60 dark:selection:text-emerald-200">
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

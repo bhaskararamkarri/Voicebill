@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { Loader2, Mic, Square } from "lucide-react";
+import { cn } from "../lib/utils.js";
 import { formatTimer } from "../utils/format.js";
 
 // Safely under Sarvam Saaras REST API's 30-second per-request limit
@@ -27,6 +29,7 @@ export default function MicButton({
   onSessionStart,
   onAudioChunk,
   onSessionStop,
+  onStateChange,
   onError,
 }) {
   const [isRecording, setIsRecording] = useState(false);
@@ -40,6 +43,11 @@ export default function MicButton({
   const isRecordingRef = useRef(false);
   const pressStartRef = useRef(0);
   const startedOnDownRef = useRef(false);
+
+  // Sync live recording state & timer up to StatusIsland
+  useEffect(() => {
+    onStateChange?.({ isRecording, elapsed });
+  }, [isRecording, elapsed, onStateChange]);
 
   const stopTimers = () => {
     clearInterval(timerRef.current);
@@ -56,18 +64,21 @@ export default function MicButton({
     }
   };
 
-  useEffect(() => () => {
-    isRecordingRef.current = false;
-    const recorder = recorderRef.current;
-    if (recorder && recorder.state !== "inactive") {
-      try {
-        recorder.stop();
-      } catch {
-        // Ignore teardown errors on unmount
+  useEffect(
+    () => () => {
+      isRecordingRef.current = false;
+      const recorder = recorderRef.current;
+      if (recorder && recorder.state !== "inactive") {
+        try {
+          recorder.stop();
+        } catch {
+          // Ignore teardown errors on unmount
+        }
       }
-    }
-    cleanupStream();
-  }, []);
+      cleanupStream();
+    },
+    []
+  );
 
   const startSegment = (stream, mimeType) => {
     const recorder = mimeType
@@ -77,7 +88,6 @@ export default function MicButton({
     const segmentChunks = [];
     let isFinalSegment = false;
 
-    // Attach helper flag so stopRecording() can mark this exact segment as final
     recorder._markFinal = () => {
       isFinalSegment = true;
     };
@@ -119,8 +129,6 @@ export default function MicButton({
     chunkTimerRef.current = setTimeout(() => {
       if (!isRecordingRef.current || !streamRef.current) return;
       const previous = recorderRef.current;
-      // Start the next segment immediately so audio stays seamless,
-      // then stop the previous one to finalize and emit its standalone blob.
       startSegment(streamRef.current, mimeTypeRef.current);
       if (previous && previous.state !== "inactive") {
         previous.stop();
@@ -148,7 +156,9 @@ export default function MicButton({
     if (isProcessing || isRecordingRef.current) return;
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      onError?.("Your browser does not support microphone recording. Please use Chrome, Edge, or Safari.");
+      onError?.(
+        "Your browser does not support microphone recording. Please use Chrome, Edge, or Safari."
+      );
       return;
     }
 
@@ -181,7 +191,9 @@ export default function MicButton({
       cleanupStream();
       setIsRecording(false);
       if (err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError") {
-        onError?.("Microphone permission denied. Please allow mic access in your browser settings.");
+        onError?.(
+          "Microphone permission denied. Please allow mic access in your browser settings."
+        );
       } else if (err?.name === "NotFoundError") {
         onError?.("No microphone detected. Please connect a mic and try again.");
       } else {
@@ -207,7 +219,6 @@ export default function MicButton({
     const heldMs = Date.now() - pressStartRef.current;
 
     if (isRecordingRef.current) {
-      // Hold-to-speak releases to stop; single tap keeps recording until Stop is tapped.
       if (!startedOnDownRef.current || heldMs >= HOLD_THRESHOLD_MS) {
         stopRecording();
       }
@@ -228,33 +239,45 @@ export default function MicButton({
   const stateLabel = isProcessing
     ? "Creating Bill..."
     : isRecording
-    ? `Listening... ${formatTimer(elapsed)}`
+    ? `Listening · ${formatTimer(elapsed)}`
     : "Tap or Hold to Speak";
 
   const helperLabel = isProcessing
-    ? "Understanding items & calculating ₹ total"
+    ? "Extracting items & computing ₹ total"
     : isRecording
     ? isTranscribingChunk
-      ? "Transcribing speech live · Tap Stop when done"
-      : "No time limit · Tap Stop when done"
-    : "Speak in Telugu, Hindi, English, or mix";
+      ? "Transcribing live · Tap Stop when done"
+      : "Unlimited duration · Tap Stop when done"
+    : "Speak naturally in any Indian language mix";
 
   return (
-    <div className="no-print flex flex-col items-center py-5 sm:py-6">
+    <div className="no-print flex flex-col items-center pb-4 pt-6 sm:pt-8">
       <div className="relative flex items-center justify-center">
-        {isRecording && (
+        {/* Ambient / Active Rings */}
+        {isRecording ? (
           <>
-            <span className="absolute h-28 w-28 animate-ping rounded-full bg-red-500/25" />
-            <span className="absolute h-32 w-32 rounded-full border-2 border-red-400/50" />
+            <motion.span
+              className="absolute h-28 w-28 rounded-full bg-rose-500/20 dark:bg-rose-500/25"
+              animate={{ scale: [1, 1.32, 1], opacity: [0.6, 0, 0.6] }}
+              transition={{ duration: 1.8, repeat: Infinity, ease: "easeOut" }}
+            />
+            <span className="absolute h-[126px] w-[126px] rounded-full border border-rose-400/50 dark:border-rose-500/40" />
           </>
-        )}
-        {!isRecording && !isProcessing && (
-          <span className="absolute h-[116px] w-[116px] rounded-full border border-emerald-600/20 bg-emerald-50/60" />
+        ) : (
+          !isProcessing && (
+            <>
+              <span className="absolute h-[120px] w-[120px] rounded-full border border-emerald-600/15 bg-emerald-50/70 dark:border-emerald-400/15 dark:bg-emerald-500/5" />
+              <span className="absolute h-[142px] w-[142px] rounded-full border border-stone-200/70 dark:border-zinc-800/70" />
+            </>
+          )
         )}
 
-        <button
+        <motion.button
           type="button"
           disabled={isProcessing}
+          whileHover={isProcessing ? undefined : { scale: 1.04 }}
+          whileTap={isProcessing ? undefined : { scale: 0.94 }}
+          transition={{ type: "spring", stiffness: 450, damping: 24 }}
           onPointerDown={handlePointerDown}
           onPointerUp={handlePointerUp}
           onPointerCancel={() => {
@@ -262,36 +285,68 @@ export default function MicButton({
           }}
           onKeyDown={handleKeyDown}
           aria-label={isRecording ? "Stop recording" : "Start speaking your bill"}
-          className={`relative z-10 flex h-24 w-24 select-none touch-none items-center justify-center rounded-full shadow-lg transition-all duration-200 focus:outline-none focus-visible:ring-4 ${
-            isProcessing
-              ? "cursor-wait bg-emerald-800 text-white focus-visible:ring-emerald-300"
-              : isRecording
-              ? "scale-105 bg-red-600 text-white shadow-red-500/35 hover:bg-red-700 focus-visible:ring-red-300"
-              : "bg-emerald-700 text-white shadow-emerald-900/25 hover:scale-[1.03] hover:bg-emerald-800 active:scale-95 focus-visible:ring-emerald-300"
-          }`}
-        >
-          {isProcessing ? (
-            <Loader2 className="h-10 w-10 animate-spin" strokeWidth={2.2} />
-          ) : isRecording ? (
-            <Square className="h-8 w-8 fill-white" strokeWidth={2} />
-          ) : (
-            <Mic className="h-10 w-10" strokeWidth={2.2} />
+          className={cn(
+            "relative z-10 flex h-24 w-24 select-none touch-none items-center justify-center rounded-full text-white shadow-xl focus:outline-none focus-visible:ring-4",
+            isProcessing &&
+              "cursor-wait bg-gradient-to-br from-emerald-700 to-emerald-900 shadow-emerald-900/25 focus-visible:ring-emerald-300",
+            isRecording &&
+              "bg-gradient-to-br from-rose-500 to-rose-600 shadow-rose-500/35 focus-visible:ring-rose-300 dark:shadow-rose-900/50",
+            !isRecording &&
+              !isProcessing &&
+              "bg-gradient-to-br from-emerald-600 to-emerald-800 shadow-emerald-900/25 ring-1 ring-white/20 focus-visible:ring-emerald-300 dark:from-emerald-500 dark:to-emerald-700 dark:shadow-emerald-950/60"
           )}
-        </button>
+        >
+          <AnimatePresence mode="wait" initial={false}>
+            {isProcessing ? (
+              <motion.span
+                key="loader"
+                initial={{ opacity: 0, scale: 0.6 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.6 }}
+                transition={{ duration: 0.14 }}
+              >
+                <Loader2 className="h-9 w-9 animate-spin" strokeWidth={2.2} />
+              </motion.span>
+            ) : isRecording ? (
+              <motion.span
+                key="stop"
+                initial={{ opacity: 0, scale: 0.6 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.6 }}
+                transition={{ duration: 0.14 }}
+              >
+                <Square className="h-7 w-7 fill-white" strokeWidth={2} />
+              </motion.span>
+            ) : (
+              <motion.span
+                key="mic"
+                initial={{ opacity: 0, scale: 0.6 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.6 }}
+                transition={{ duration: 0.14 }}
+              >
+                <Mic className="h-9 w-9" strokeWidth={2.1} />
+              </motion.span>
+            )}
+          </AnimatePresence>
+        </motion.button>
       </div>
 
       <p
-        className={`mt-4 text-base font-bold tracking-tight tabular-nums ${
+        className={cn(
+          "mt-5 text-[15px] font-bold tracking-tight tabular-nums",
           isRecording
-            ? "text-red-600"
+            ? "text-rose-600 dark:text-rose-400"
             : isProcessing
-            ? "text-emerald-800"
-            : "text-zinc-900"
-        }`}
+            ? "text-emerald-800 dark:text-emerald-400"
+            : "text-zinc-900 dark:text-zinc-50"
+        )}
       >
         {stateLabel}
       </p>
-      <p className="mt-0.5 text-xs font-medium text-zinc-500">{helperLabel}</p>
+      <p className="mt-0.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+        {helperLabel}
+      </p>
     </div>
   );
 }

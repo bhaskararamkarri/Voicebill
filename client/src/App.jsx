@@ -1,13 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  AlertTriangle,
-  Loader2,
-  Printer,
-  RotateCcw,
-  Volume2,
-} from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { motion } from "motion/react";
+import { Loader2, Printer, RotateCcw, Volume2 } from "lucide-react";
 import Header from "./components/Header.jsx";
 import MicButton from "./components/MicButton.jsx";
+import StatusIsland from "./components/kokonut/StatusIsland.jsx";
 import ReceiptTable from "./components/ReceiptTable.jsx";
 import CatalogDrawer from "./components/CatalogDrawer.jsx";
 import {
@@ -22,7 +18,16 @@ let nextRowId = 1;
 const withRowIds = (items) =>
   items.map((item) => ({ ...item, id: item.id ?? `row-${nextRowId++}` }));
 
+function getInitialTheme() {
+  try {
+    return localStorage.getItem("voicebill-theme") === "dark" ? "dark" : "light";
+  } catch {
+    return "light";
+  }
+}
+
 export default function App() {
+  const [theme, setTheme] = useState(getInitialTheme);
   const [language, setLanguage] = useState("te");
   const [catalog, setCatalog] = useState([]);
   const [items, setItems] = useState([]);
@@ -30,12 +35,16 @@ export default function App() {
   const [detectedLanguage, setDetectedLanguage] = useState(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isTranscribingChunk, setIsTranscribingChunk] = useState(false);
+  const [recordingState, setRecordingState] = useState({
+    isRecording: false,
+    elapsed: 0,
+  });
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [error, setError] = useState(null);
   const [warning, setWarning] = useState(null);
 
   // Cached TTS audio state so Replay is instant when nothing changed
-  const [cachedAudio, setCachedAudio] = useState(null); // { signature, base64, mime }
+  const [cachedAudio, setCachedAudio] = useState(null);
   const audioRef = useRef(null);
   const audioUrlRef = useRef(null);
 
@@ -55,6 +64,15 @@ export default function App() {
   }, [language]);
 
   useEffect(() => {
+    document.documentElement.classList.toggle("dark", theme === "dark");
+    try {
+      localStorage.setItem("voicebill-theme", theme);
+    } catch {
+      // Ignore storage failures in private mode
+    }
+  }, [theme]);
+
+  useEffect(() => {
     fetch(`${API_BASE}/api/catalog`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -67,6 +85,14 @@ export default function App() {
     return () => {
       if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
     };
+  }, []);
+
+  const handleToggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === "dark" ? "light" : "dark"));
+  }, []);
+
+  const handleMicStateChange = useCallback((next) => {
+    setRecordingState(next);
   }, []);
 
   const { items: computedItems, grandTotal, missingPriceCount } = useMemo(
@@ -370,59 +396,42 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-paper pb-10">
-      <Header language={language} onLanguageChange={setLanguage} />
+    <div className="ambient-dots min-h-screen bg-paper pb-12 transition-colors duration-200 dark:bg-zinc-950">
+      <Header
+        language={language}
+        onLanguageChange={setLanguage}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
+      />
 
-      <main className="mx-auto max-w-2xl px-4 pt-2 sm:px-5">
-        {/* Hero Mic Action */}
+      <main className="mx-auto max-w-2xl px-4 sm:px-5">
+        {/* Hero Voice Control */}
         <MicButton
           isProcessing={isProcessing}
           isTranscribingChunk={isTranscribingChunk}
           onSessionStart={handleSessionStart}
           onAudioChunk={handleAudioChunk}
           onSessionStop={handleSessionStop}
+          onStateChange={handleMicStateChange}
           onError={setError}
         />
 
-        {/* Live Transcript Pill */}
-        {(transcript || isTranscribingChunk) && (
-          <div className="no-print mb-4 flex justify-center">
-            <div className="inline-flex max-w-full items-start gap-2 rounded-2xl border border-emerald-200 bg-white px-4 py-2 text-xs font-medium text-zinc-700 shadow-sm">
-              {isTranscribingChunk && (
-                <span className="mt-1.5 h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-600" />
-              )}
-              {detectedLanguage && (
-                <span className="mt-0.5 shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-800">
-                  {detectedLanguage}
-                </span>
-              )}
-              <span className="break-words leading-relaxed">
-                {transcript ? <>&ldquo;{transcript}&rdquo;</> : "Listening & transcribing..."}
-              </span>
-            </div>
-          </div>
-        )}
+        {/* Kokonut UI Dynamic Status Island */}
+        <StatusIsland
+          isRecording={recordingState.isRecording}
+          elapsed={recordingState.elapsed}
+          isTranscribingChunk={isTranscribingChunk}
+          isProcessing={isProcessing}
+          transcript={transcript}
+          detectedLanguage={detectedLanguage}
+          error={error}
+          warning={warning}
+          onDismissError={() => setError(null)}
+          onDismissWarning={() => setWarning(null)}
+        />
 
-        {/* Error / Warning Banners */}
-        {error && (
-          <div
-            role="alert"
-            className="no-print mb-4 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-800"
-          >
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {warning && !error && (
-          <div className="no-print mb-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-800">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-            <span>{warning}</span>
-          </div>
-        )}
-
-        {/* Receipt Bill Card */}
-        <section className="print-receipt overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-receipt">
+        {/* Kokonut-Styled Single-Column Receipt Card */}
+        <section className="print-receipt overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-card transition-colors duration-200 dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-card-dark">
           <ReceiptTable
             items={computedItems}
             onUpdateQty={handleUpdateQty}
@@ -431,33 +440,40 @@ export default function App() {
           />
 
           {/* Grand Total & Action Footer */}
-          <div className="border-t-2 border-dashed border-stone-300 bg-stone-50/70 px-4 py-4 sm:px-5">
+          <div className="border-t-2 border-dashed border-stone-300/90 bg-stone-50/75 px-4 py-4 transition-colors dark:border-zinc-800 dark:bg-zinc-950/60 sm:px-5">
             <div className="flex items-end justify-between gap-4">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                   Grand Total
                 </p>
-                <p className="text-xs font-medium text-zinc-500">
+                <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
                   {computedItems.length}{" "}
                   {computedItems.length === 1 ? "item" : "items"}
                   {missingPriceCount > 0 && (
-                    <span className="ml-1.5 font-semibold text-amber-700">
+                    <span className="ml-1.5 font-semibold text-amber-700 dark:text-amber-400">
                       · {missingPriceCount} price needed
                     </span>
                   )}
                 </p>
               </div>
-              <p className="text-3xl font-extrabold tracking-tight tabular-nums text-zinc-900">
+              <motion.p
+                key={grandTotal}
+                initial={{ scale: 0.96, opacity: 0.8 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ duration: 0.16 }}
+                className="text-3xl font-extrabold tracking-tight tabular-nums text-zinc-900 dark:text-zinc-50"
+              >
                 {formatINR(grandTotal)}
-              </p>
+              </motion.p>
             </div>
 
             <div className="no-print mt-4 grid grid-cols-3 gap-2">
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.97 }}
                 disabled={computedItems.length === 0 || isSpeaking}
                 onClick={handleReplayVoiceTotal}
-                className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2.5 text-xs font-bold text-white shadow-sm transition-all hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-45 sm:text-sm"
+                className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-45 dark:bg-emerald-600 dark:hover:bg-emerald-500 sm:text-sm"
               >
                 {isSpeaking ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -466,28 +482,30 @@ export default function App() {
                 )}
                 <span className="truncate sm:hidden">Replay</span>
                 <span className="hidden truncate sm:inline">Replay Voice Total</span>
-              </button>
+              </motion.button>
 
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.97 }}
                 disabled={computedItems.length === 0}
                 onClick={() => window.print()}
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-xs font-bold text-zinc-800 transition-colors hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-45 sm:text-sm"
+                className="flex items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-xs font-bold text-zinc-800 transition-colors hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-45 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 sm:text-sm"
               >
                 <Printer className="h-4 w-4" />
                 <span className="sm:hidden">Print</span>
                 <span className="hidden sm:inline">Print Bill</span>
-              </button>
+              </motion.button>
 
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.97 }}
                 disabled={computedItems.length === 0 && !transcript && !error}
                 onClick={handleNewBill}
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-xs font-bold text-zinc-700 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-45 sm:text-sm"
+                className="flex items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-xs font-bold text-zinc-700 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-45 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-rose-500/40 dark:hover:bg-rose-950/40 dark:hover:text-rose-300 sm:text-sm"
               >
                 <RotateCcw className="h-4 w-4" />
                 <span>New Bill</span>
-              </button>
+              </motion.button>
             </div>
           </div>
         </section>
