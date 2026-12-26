@@ -468,3 +468,157 @@ test("POST /api/bill-from-transcript retries with sarvam-105b reasoning_effort=l
     await srv.close();
   }
 });
+
+test("POST /api/translate-bill calls Mayura v1 and falls back gracefully on error", async () => {
+  const srv = await startTestServer({
+    apiKey: "secret-test-key",
+    fetchFn: async (url, init) => {
+      assert.equal(String(url), "https://api.sarvam.ai/translate");
+      const body = JSON.parse(init.body);
+      assert.equal(body.model, "mayura:v1");
+      assert.equal(body.target_language_code, "ta-IN");
+      return makeJsonResponse({
+        translated_text: "சோனா மசூரி அரிசி\nபால்",
+        source_language_code: "en-IN",
+      });
+    },
+  });
+
+  try {
+    const res = await fetch(`${srv.url}/api/translate-bill`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        items: [{ name: "Sona Masoori Rice" }, { name: "Milk" }],
+        target_language: "ta",
+      }),
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.translated, true);
+    assert.equal(data.target_language, "ta-IN");
+    assert.equal(data.items[0].translated_name, "சோனா மசூரி அரிசி");
+    assert.equal(data.items[1].translated_name, "பால்");
+  } finally {
+    await srv.close();
+  }
+
+  const failingSrv = await startTestServer({
+    apiKey: "secret-test-key",
+    fetchFn: async () => makeJsonResponse({ detail: "Service busy" }, 503),
+  });
+  try {
+    const res = await fetch(`${failingSrv.url}/api/translate-bill`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        items: [{ name: "Sugar" }],
+        target_language: "od",
+      }),
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.translated, false);
+    assert.equal(data.items[0].translated_name, "Sugar");
+    assert.ok(data.warning);
+  } finally {
+    await failingSrv.close();
+  }
+});
+
+test("POST /api/scan-catalog runs Document AI async parse -> poll -> results -> 105B", async () => {
+  const calls = [];
+  const srv = await startTestServer({
+    apiKey: "secret-test-key",
+    docPollIntervalMs: 0,
+    fetchFn: async (url) => {
+      const u = String(url);
+      calls.push(u);
+      if (u.endsWith("/doc-ai/v1/job/parse")) {
+        return makeJsonResponse({ job_id: "job_123", status: "pending" });
+      }
+      if (u.endsWith("/doc-ai/v1/job/job_123/status")) {
+        return makeJsonResponse({ status: "completed" });
+      }
+      if (u.includes("/doc-ai/v1/job/job_123/results")) {
+        return makeJsonResponse({ markdown: "Maggi Noodles packet - Rs 14\nJaggery kg - 65" });
+      }
+      if (u.endsWith("/v2/chat/completions")) {
+        return makeJsonResponse({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  items: [
+                    { name: "Maggi Noodles", unit: "packet", unit_price: 14 },
+                    { name: "Jaggery", unit: "kg", unit_price: 65 },
+                  ],
+                }),
+              },
+            },
+          ],
+        });
+      }
+      throw new Error(`Unexpected URL: ${u}`);
+    },
+  });
+
+  try {
+    const form = new FormData();
+    form.append("image", new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: "image/jpeg" }), "rate.jpg");
+    form.append("language", "en");
+
+    const res = await fetch(`${srv.url}/api/scan-catalog`, { method: "POST", body: form });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.items.length, 2);
+    assert.equal(data.items[0].name, "Maggi Noodles");
+    assert.equal(data.items[0].unit_price, 14);
+    assert.equal(data.items[1].name, "Jaggery");
+    assert.equal(calls.length, 4);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("POST /api/bill-from-transcript applies custom_catalog price overrides", async () => {
+  const srv = await startTestServer({
+    apiKey: "secret-test-key",
+    fetchFn: async (url) => {
+      if (String(url).includes("/v2/chat/completions")) {
+        return makeJsonResponse({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  items: [{ name: "Maggi Noodles", qty: 2, unit: "packet", price_missing: true }],
+                }),
+              },
+            },
+          ],
+        });
+      }
+      return makeJsonResponse({ audios: ["UklGRiAAAABXQVZF"] });
+    },
+  });
+
+  try {
+    const res = await fetch(`${srv.url}/api/bill-from-transcript`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        transcript: "2 packet Maggi Noodles",
+        language: "en",
+        custom_catalog: [{ name: "Maggi Noodles", unit: "packet", unit_price: 14 }],
+      }),
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.items[0].unit_price, 14);
+    assert.equal(data.items[0].line_total, 28);
+    assert.equal(data.items[0].price_missing, false);
+    assert.equal(data.grand_total, 28);
+  } finally {
+    await srv.close();
+  }
+});

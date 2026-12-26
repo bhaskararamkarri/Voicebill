@@ -8,13 +8,18 @@ import { fileURLToPath } from "node:url";
 import {
   buildFinalBill,
   buildSummarySpeech,
+  mergeCatalogs,
+  parseScannedCatalogItems,
   resolveLanguage,
 } from "./billUtils.js";
 import {
   SarvamApiError,
   extractBillBatches,
+  extractCatalogFromText,
+  parseDocumentImage,
   synthesizeSpeech,
   transcribeAudio,
+  translateTexts,
 } from "./sarvam.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -27,12 +32,28 @@ export function loadCatalog(catalogPath = DEFAULT_CATALOG_PATH) {
 }
 
 const ALLOWED_AUDIO_PREFIXES = ["audio/", "video/webm", "video/mp4", "application/octet-stream"];
+const ALLOWED_DOC_MIMES = ["image/jpeg", "image/jpg", "image/png", "image/webp", "application/pdf"];
+
+function parseCustomCatalogInput(input) {
+  if (!input) return [];
+  if (Array.isArray(input)) return input;
+  if (typeof input === "string") {
+    try {
+      const parsed = JSON.parse(input);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
 
 export function createApp({
   catalog = loadCatalog(),
   apiKey = process.env.SARVAM_API_KEY,
   fetchFn = fetch,
   allowedOrigin = process.env.FRONTEND_URL || process.env.CLIENT_ORIGIN || "*",
+  docPollIntervalMs,
 } = {}) {
   const app = express();
 
@@ -58,6 +79,23 @@ export function createApp({
           stage: "validation",
           status: 400,
           userMessage: "Please upload a valid audio recording (WebM, WAV, MP3, M4A, or OGG).",
+        }));
+        return;
+      }
+      cb(null, true);
+    },
+  });
+
+  const uploadDoc = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 10 * 1024 * 1024 },
+    fileFilter: (_req, file, cb) => {
+      const mime = String(file.mimetype || "").toLowerCase().split(";")[0].trim();
+      if (!ALLOWED_DOC_MIMES.includes(mime)) {
+        cb(new SarvamApiError("Unsupported document type", {
+          stage: "validation",
+          status: 400,
+          userMessage: "Please upload a JPG, PNG, WebP image or PDF of your price list.",
         }));
         return;
       }
@@ -96,12 +134,13 @@ export function createApp({
     transcript,
     language,
     detectedLanguage = null,
+    activeCatalog = catalog,
     resolvedKey,
   }) {
-    // Call 2: Sarvam 105B LLM (batched compact extraction against catalog.json)
+    // Call 2: Sarvam 105B LLM (batched compact extraction against active catalog)
     const extractedItems = await extractBillBatches({
       transcript,
-      catalog,
+      catalog: activeCatalog,
       language: language.key,
       apiKey: resolvedKey,
       fetchFn,
@@ -192,11 +231,16 @@ export function createApp({
       const detectedLanguage = req.body?.detected_language
         ? String(req.body.detected_language).trim()
         : null;
+      const activeCatalog = mergeCatalogs(
+        catalog,
+        parseCustomCatalogInput(req.body?.custom_catalog)
+      );
 
       const payload = await generateBillFromTranscript({
         transcript,
         language,
         detectedLanguage,
+        activeCatalog,
         resolvedKey,
       });
 
@@ -231,14 +275,142 @@ export function createApp({
         fetchFn,
       });
 
+      const activeCatalog = mergeCatalogs(
+        catalog,
+        parseCustomCatalogInput(req.body?.custom_catalog)
+      );
+
       const payload = await generateBillFromTranscript({
         transcript: sttResult.transcript,
         language,
         detectedLanguage: sttResult.language_code,
+        activeCatalog,
         resolvedKey,
       });
 
       res.json(payload);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Translate receipt item names into any of the 10 Indian languages + English (Mayura v1)
+  app.post("/api/translate-bill", async (req, res, next) => {
+    try {
+      const resolvedKey = requireApiKey(res);
+      if (!resolvedKey) return;
+
+      const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
+      const targetLang = resolveLanguage(req.body?.target_language || req.body?.language || "en");
+
+      if (rawItems.length === 0) {
+        res.json({ items: [], target_language: targetLang.code, translated: true });
+        return;
+      }
+
+      const names = rawItems.map((item) =>
+        typeof item === "string" ? item : String(item?.name || "").trim()
+      );
+
+      if (targetLang.code === "en-IN") {
+        res.json({
+          items: rawItems.map((item, idx) =>
+            typeof item === "string"
+              ? { name: item, translated_name: names[idx] }
+              : { ...item, translated_name: names[idx] }
+          ),
+          target_language: targetLang.code,
+          translated: true,
+        });
+        return;
+      }
+
+      try {
+        const translatedNames = await translateTexts({
+          texts: names,
+          targetLanguage: targetLang.key,
+          apiKey: resolvedKey,
+          fetchFn,
+        });
+
+        res.json({
+          items: rawItems.map((item, idx) => {
+            const tName = translatedNames[idx] || names[idx];
+            return typeof item === "string"
+              ? { name: item, translated_name: tName }
+              : { ...item, translated_name: tName };
+          }),
+          target_language: targetLang.code,
+          translated: true,
+        });
+      } catch (err) {
+        // Keep English names as a graceful fallback if Mayura fails
+        res.json({
+          items: rawItems.map((item, idx) =>
+            typeof item === "string"
+              ? { name: item, translated_name: names[idx] }
+              : { ...item, translated_name: names[idx] }
+          ),
+          target_language: targetLang.code,
+          translated: false,
+          warning:
+            err instanceof SarvamApiError
+              ? err.userMessage
+              : "Could not translate item names right now. Showing original names.",
+        });
+      }
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Scan a rate card / wholesale bill photo with Sarvam Vision (Document AI) + Sarvam 105B
+  app.post("/api/scan-catalog", uploadDoc.single("image"), async (req, res, next) => {
+    try {
+      const resolvedKey = requireApiKey(res);
+      if (!resolvedKey) return;
+
+      if (!req.file || !req.file.buffer || req.file.buffer.length === 0) {
+        res.status(400).json({
+          error: "No image uploaded. Please select a photo of your price list.",
+          stage: "validation",
+        });
+        return;
+      }
+
+      const language = resolveLanguage(req.body?.language || "en");
+
+      const ocrText = await parseDocumentImage({
+        buffer: req.file.buffer,
+        mimetype: req.file.mimetype,
+        originalname: req.file.originalname,
+        language: language.key,
+        apiKey: resolvedKey,
+        pollIntervalMs: docPollIntervalMs,
+        fetchFn,
+      });
+
+      const rawCatalogContent = await extractCatalogFromText({
+        text: ocrText,
+        apiKey: resolvedKey,
+        fetchFn,
+      });
+
+      let scannedItems;
+      try {
+        scannedItems = parseScannedCatalogItems(rawCatalogContent);
+      } catch (parseErr) {
+        throw new SarvamApiError(parseErr.message, {
+          stage: "llm",
+          status: 502,
+          userMessage: "Could not extract structured prices from that image. Please try a clearer photo.",
+        });
+      }
+
+      res.json({
+        items: scannedItems,
+        raw_text_preview: ocrText.slice(0, 500),
+      });
     } catch (err) {
       next(err);
     }

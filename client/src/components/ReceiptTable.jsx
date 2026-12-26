@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
-import { AlertCircle, Minus, Plus, RotateCcw, X } from "lucide-react";
+import { AlertCircle, Languages, Loader2, Minus, Plus, RotateCcw, X } from "lucide-react";
 import { cn } from "../lib/utils.js";
-import { formatINR } from "../utils/format.js";
+import { formatINR, getLanguageOption } from "../utils/format.js";
 
 const SAMPLE_PROMPTS = [
   { lang: "EN", text: "2 kg rice, half liter oil, 1 packet milk" },
@@ -11,6 +11,10 @@ const SAMPLE_PROMPTS = [
 
 export default function ReceiptTable({
   items,
+  language = "en",
+  showTranslation = false,
+  isTranslating = false,
+  onToggleTranslate,
   canRetryBill = false,
   onRetryBill,
   onUpdateQty,
@@ -24,6 +28,7 @@ export default function ReceiptTable({
     hour: "2-digit",
     minute: "2-digit",
   });
+  const targetLang = getLanguageOption(language);
 
   if (items.length === 0) {
     if (canRetryBill && onRetryBill) {
@@ -84,6 +89,37 @@ export default function ReceiptTable({
         <p className="mt-0.5 text-xs text-zinc-600">{billDate}</p>
       </div>
 
+      {/* Receipt top bar with Translate Receipt toggle */}
+      <div className="no-print flex items-center justify-between gap-2 border-b border-stone-200/80 bg-stone-50/50 px-4 py-2 dark:border-zinc-800 dark:bg-zinc-950/40 sm:px-5">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+          Bill Receipt
+        </span>
+        {language !== "en" && onToggleTranslate && (
+          <button
+            type="button"
+            disabled={isTranslating}
+            onClick={onToggleTranslate}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors",
+              showTranslation
+                ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300"
+                : "border-stone-200 bg-white text-zinc-700 hover:bg-stone-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            )}
+          >
+            {isTranslating ? (
+              <Loader2 className="h-3 w-3 animate-spin" />
+            ) : (
+              <Languages className="h-3 w-3" />
+            )}
+            <span>
+              {showTranslation
+                ? `Showing ${targetLang.label}`
+                : `Translate Receipt (${targetLang.label})`}
+            </span>
+          </button>
+        )}
+      </div>
+
       {/* Column labels */}
       <div className="grid grid-cols-[minmax(0,1.5fr)_auto_auto_auto_24px] items-center gap-2 border-b border-dashed border-stone-300/90 px-4 py-2.5 text-[10.5px] font-bold uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:text-zinc-400 sm:gap-3 sm:px-5">
         <span>Item</span>
@@ -99,6 +135,9 @@ export default function ReceiptTable({
           {items.map((item, idx) => {
             const isMissing =
               Boolean(item.price_missing) || Number(item.unit_price) <= 0;
+            const displayedName = showTranslation
+              ? item.display_name || item.name
+              : item.name;
             return (
               <motion.li
                 key={item.id ?? `${item.name}-${idx}`}
@@ -117,8 +156,13 @@ export default function ReceiptTable({
                 {/* Item name + unit */}
                 <div className="min-w-0 pr-1">
                   <p className="line-clamp-2 break-words text-sm font-semibold leading-snug text-zinc-900 dark:text-zinc-100">
-                    {item.name}
+                    {displayedName}
                   </p>
+                  {showTranslation && displayedName !== item.name && (
+                    <p className="truncate text-[10px] text-zinc-400 dark:text-zinc-500">
+                      {item.name}
+                    </p>
+                  )}
                   <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                     <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
                       per {item.unit || "pcs"}

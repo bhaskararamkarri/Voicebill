@@ -1,18 +1,35 @@
 export const SUPPORTED_LANGUAGES = {
-  te: { key: "te", code: "te-IN", name: "Telugu", nativeLabel: "తెలుగు" },
   en: { key: "en", code: "en-IN", name: "English", nativeLabel: "English" },
+  te: { key: "te", code: "te-IN", name: "Telugu", nativeLabel: "తెలుగు" },
   hi: { key: "hi", code: "hi-IN", name: "Hindi", nativeLabel: "हिन्दी" },
+  ta: { key: "ta", code: "ta-IN", name: "Tamil", nativeLabel: "தமிழ்" },
+  kn: { key: "kn", code: "kn-IN", name: "Kannada", nativeLabel: "ಕನ್ನಡ" },
+  ml: { key: "ml", code: "ml-IN", name: "Malayalam", nativeLabel: "മലയാളം" },
+  bn: { key: "bn", code: "bn-IN", name: "Bengali", nativeLabel: "বাংলা" },
+  mr: { key: "mr", code: "mr-IN", name: "Marathi", nativeLabel: "मराठी" },
+  gu: { key: "gu", code: "gu-IN", name: "Gujarati", nativeLabel: "ગુજરાતી" },
+  pa: { key: "pa", code: "pa-IN", name: "Punjabi", nativeLabel: "ਪੰਜਾਬੀ" },
+  od: { key: "od", code: "od-IN", name: "Odia", nativeLabel: "ଓଡ଼ିଆ" },
+};
+
+const LANGUAGE_ALIASES = {
+  en: "en", "en-in": "en", english: "en",
+  te: "te", "te-in": "te", telugu: "te",
+  hi: "hi", "hi-in": "hi", hindi: "hi",
+  ta: "ta", "ta-in": "ta", tamil: "ta",
+  kn: "kn", "kn-in": "kn", kannada: "kn",
+  ml: "ml", "ml-in": "ml", malayalam: "ml",
+  bn: "bn", "bn-in": "bn", bengali: "bn", bangla: "bn",
+  mr: "mr", "mr-in": "mr", marathi: "mr",
+  gu: "gu", "gu-in": "gu", gujarati: "gu",
+  pa: "pa", "pa-in": "pa", punjabi: "pa",
+  od: "od", "od-in": "od", or: "od", "or-in": "od", odia: "od", oriya: "od",
 };
 
 export function resolveLanguage(input) {
   const normalized = String(input || "en").toLowerCase().trim();
-  if (normalized === "te" || normalized === "te-in" || normalized === "telugu") {
-    return SUPPORTED_LANGUAGES.te;
-  }
-  if (normalized === "hi" || normalized === "hi-in" || normalized === "hindi") {
-    return SUPPORTED_LANGUAGES.hi;
-  }
-  return SUPPORTED_LANGUAGES.en;
+  const key = LANGUAGE_ALIASES[normalized] || "en";
+  return SUPPORTED_LANGUAGES[key];
 }
 
 export function roundCurrency(value) {
@@ -26,30 +43,151 @@ function formatSpokenNumber(amount) {
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
 }
 
+const SUMMARY_TEMPLATES = {
+  en: {
+    base: (amt) => `Total bill is ${amt} rupees.`,
+    missing: (amt, n) => `Total bill is ${amt} rupees. ${n} ${n === 1 ? "item needs" : "items need"} a price.`,
+  },
+  te: {
+    base: (amt) => `మొత్తం బిల్లు ${amt} రూపాయలు.`,
+    missing: (amt, n) => `మొత్తం బిల్లు ${amt} రూపాయలు. ${n} వస్తువులకు ధర నమోదు చేయాలి.`,
+  },
+  hi: {
+    base: (amt) => `कुल बिल ${amt} रुपये है।`,
+    missing: (amt, n) => `कुल बिल ${amt} रुपये है। कृपया ${n} सामान की कीमत जोड़ें।`,
+  },
+  ta: {
+    base: (amt) => `மொத்த பில் ${amt} ரூபாய்.`,
+    missing: (amt, n) => `மொத்த பில் ${amt} ரூபாய். ${n} பொருட்களுக்கு விலை சேர்க்கவும்.`,
+  },
+  kn: {
+    base: (amt) => `ಒಟ್ಟು ಬಿಲ್ ${amt} ರೂಪಾಯಿ.`,
+    missing: (amt, n) => `ಒಟ್ಟು ಬಿಲ್ ${amt} ರೂಪಾಯಿ. ${n} ವಸ್ತುಗಳಿಗೆ ಬೆಲೆ ಸೇರಿಸಿ.`,
+  },
+  ml: {
+    base: (amt) => `ആകെ ബിൽ ${amt} രൂപ.`,
+    missing: (amt, n) => `ആകെ ബിൽ ${amt} രൂപ. ${n} സാധനങ്ങൾക്ക് വില ചേർക്കുക.`,
+  },
+  bn: {
+    base: (amt) => `মোট বিল ${amt} টাকা।`,
+    missing: (amt, n) => `মোট বিল ${amt} টাকা। অনুগ্রহ করে ${n} টি জিনিসের দাম দিন।`,
+  },
+  mr: {
+    base: (amt) => `एकूण बिल ${amt} रुपये आहे.`,
+    missing: (amt, n) => `एकूण बिल ${amt} रुपये आहे. कृपया ${n} वस्तूंची किंमत जोडा.`,
+  },
+  gu: {
+    base: (amt) => `કુલ બિલ ${amt} રૂપિયા છે.`,
+    missing: (amt, n) => `કુલ બિલ ${amt} રૂપિયા છે. કૃપા કરીને ${n} વસ્તુની કિંમત ઉમેરો.`,
+  },
+  pa: {
+    base: (amt) => `ਕੁੱਲ ਬਿੱਲ ${amt} ਰੁਪਏ ਹੈ।`,
+    missing: (amt, n) => `ਕੁੱਲ ਬਿੱਲ ${amt} ਰੁਪਏ ਹੈ। ਕਿਰਪਾ ਕਰਕੇ ${n} ਚੀਜ਼ਾਂ ਦੀ ਕੀਮਤ ਜੋੜੋ।`,
+  },
+  od: {
+    base: (amt) => `ମୋଟ ବିଲ୍ ${amt} ଟଙ୍କା।`,
+    missing: (amt, n) => `ମୋଟ ବିଲ୍ ${amt} ଟଙ୍କା। ଦୟାକରି ${n} ଟି ଜିନିଷର ଦାମ ଯୋଡ଼ନ୍ତୁ।`,
+  },
+};
+
 export function buildSummarySpeech(grandTotal, langInput = "en", missingPriceCount = 0) {
   const lang = resolveLanguage(langInput);
   const amountText = formatSpokenNumber(grandTotal);
   const missing = Math.max(0, Math.floor(Number(missingPriceCount) || 0));
+  const template = SUMMARY_TEMPLATES[lang.key] || SUMMARY_TEMPLATES.en;
+  return missing > 0 ? template.missing(amountText, missing) : template.base(amountText);
+}
 
-  if (lang.key === "te") {
-    if (missing > 0) {
-      return `మొత్తం బిల్లు ${amountText} రూపాయలు. ${missing} వస్తువులకు ధర నమోదు చేయాలి.`;
+/**
+ * Merges base catalog.json with shopkeeper's scanned custom catalog items.
+ * Custom scanned items override base prices when names match.
+ */
+export function mergeCatalogs(baseCatalog = [], customCatalog = []) {
+  const merged = [];
+  const indexByName = new Map();
+
+  for (const item of Array.isArray(baseCatalog) ? baseCatalog : []) {
+    if (!item || !item.name) continue;
+    const key = String(item.name).toLowerCase().trim();
+    indexByName.set(key, merged.length);
+    merged.push({ ...item });
+  }
+
+  for (const raw of Array.isArray(customCatalog) ? customCatalog : []) {
+    if (!raw || typeof raw !== "object") continue;
+    const name = String(raw.name || "").trim();
+    const unitPrice = roundCurrency(raw.unit_price);
+    if (!name || unitPrice <= 0) continue;
+
+    const unit = String(raw.unit || "").trim() || "pcs";
+    const key = name.toLowerCase();
+    const aliases = Array.isArray(raw.aliases)
+      ? raw.aliases.map((a) => String(a || "").trim()).filter(Boolean)
+      : [];
+
+    if (indexByName.has(key)) {
+      const idx = indexByName.get(key);
+      merged[idx] = {
+        ...merged[idx],
+        unit,
+        unit_price: unitPrice,
+        aliases: Array.from(new Set([...(merged[idx].aliases || []), ...aliases])),
+        custom: true,
+      };
+    } else {
+      indexByName.set(key, merged.length);
+      merged.push({
+        id: raw.id || `custom-${key.replace(/[^a-z0-9]+/g, "-")}`,
+        name,
+        category: raw.category || "Scanned Rate Card",
+        unit,
+        unit_price: unitPrice,
+        aliases,
+        custom: true,
+      });
     }
-    return `మొత్తం బిల్లు ${amountText} రూపాయలు.`;
   }
 
-  if (lang.key === "hi") {
-    if (missing > 0) {
-      return `कुल बिल ${amountText} रुपये है। कृपया ${missing} सामान की कीमत जोड़ें।`;
-    }
-    return `कुल बिल ${amountText} रुपये है।`;
+  return merged;
+}
+
+export function parseScannedCatalogItems(rawContent) {
+  const cleaned = stripCodeFences(rawContent);
+  let parsed;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch (err) {
+    console.error("[VoiceBill] Failed to parse scanned catalog JSON:", {
+      error: err.message,
+      rawPreview: String(rawContent || "").slice(0, 800),
+    });
+    throw new Error("Could not parse catalog items from the scanned image.");
   }
 
-  if (missing > 0) {
-    const noun = missing === 1 ? "item needs" : "items need";
-    return `Total bill is ${amountText} rupees. ${missing} ${noun} a price.`;
+  const rawItems = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray(parsed?.items)
+    ? parsed.items
+    : [];
+
+  const seen = new Set();
+  const result = [];
+
+  for (const raw of rawItems) {
+    if (!raw || typeof raw !== "object") continue;
+    const name = String(raw.name || "").trim();
+    const unitPrice = roundCurrency(raw.unit_price ?? raw.price ?? 0);
+    if (!name || unitPrice <= 0) continue;
+
+    const unit = String(raw.unit || "").trim() || "pcs";
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    result.push({ name, unit, unit_price: unitPrice });
   }
-  return `Total bill is ${amountText} rupees.`;
+
+  return result;
 }
 
 export function splitTranscriptIntoBatches(transcript, maxItemsPerBatch = 15) {

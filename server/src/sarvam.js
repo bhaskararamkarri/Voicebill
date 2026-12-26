@@ -8,6 +8,8 @@ import {
 const SARVAM_BASE_URL = "https://api.sarvam.ai";
 const DEFAULT_TIMEOUT_MS = 30000;
 const LLM_TIMEOUT_MS = 60000;
+const DOC_AI_MAX_POLL_MS = 45000;
+const DOC_AI_POLL_INTERVAL_MS = 1500;
 
 export class SarvamApiError extends Error {
   constructor(message, { stage, status = 502, userMessage } = {}) {
@@ -378,4 +380,342 @@ export async function synthesizeSpeech({
     language_code: lang.code,
     request_id: data?.request_id || null,
   };
+}
+
+/**
+ * Call 4: Sarvam Mayura v1 Translate
+ * Verified endpoint: POST https://api.sarvam.ai/translate (max 1,000 chars per request)
+ */
+export async function translateTexts({
+  texts,
+  targetLanguage = "en",
+  apiKey,
+  model = process.env.SARVAM_TRANSLATE_MODEL || "mayura:v1",
+  fetchFn = fetch,
+}) {
+  const inputList = Array.isArray(texts) ? texts.map((t) => String(t ?? "").trim()) : [];
+  if (inputList.length === 0) return [];
+
+  const target = resolveLanguage(targetLanguage);
+  if (target.code === "en-IN") {
+    return inputList;
+  }
+
+  // Batch strings joined by newline while staying safely under Mayura's 1,000-char cap.
+  const MAX_BATCH_CHARS = 900;
+  const batches = [];
+  let current = [];
+  let currentLen = 0;
+
+  for (const line of inputList) {
+    const safeLine = line.replace(/\r?\n/g, " ").trim();
+    const addedLen = safeLine.length + (current.length > 0 ? 1 : 0);
+    if (current.length > 0 && currentLen + addedLen > MAX_BATCH_CHARS) {
+      batches.push(current);
+      current = [safeLine];
+      currentLen = safeLine.length;
+    } else {
+      current.push(safeLine);
+      currentLen += addedLen;
+    }
+  }
+  if (current.length > 0) batches.push(current);
+
+  const output = [];
+  for (const batch of batches) {
+    const data = await callSarvam(
+      `${SARVAM_BASE_URL}/translate`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "api-subscription-key": apiKey,
+        },
+        body: JSON.stringify({
+          input: batch.join("\n"),
+          source_language_code: "auto",
+          target_language_code: target.code,
+          model,
+          mode: "formal",
+        }),
+      },
+      {
+        stage: "translate",
+        stageLabel: "receipt translation (Mayura)",
+        fetchFn,
+      }
+    );
+
+    const translatedRaw = String(data?.translated_text || "").trim();
+    const splitLines = translatedRaw
+      ? translatedRaw.split(/\r?\n/).map((s) => s.trim())
+      : [];
+
+    if (splitLines.length === batch.length) {
+      output.push(...splitLines);
+    } else {
+      // Safe per-item fallback if newline count changed
+      for (let i = 0; i < batch.length; i += 1) {
+        output.push(splitLines[i] || batch[i]);
+      }
+    }
+  }
+
+  return output;
+}
+
+function getDocExtension(mimetype, originalname) {
+  const cleanMime = String(mimetype || "").split(";")[0].trim().toLowerCase();
+  const map = {
+    "image/jpeg": "jpg",
+    "image/jpg": "jpg",
+    "image/png": "png",
+    "image/webp": "png",
+    "application/pdf": "pdf",
+  };
+  if (map[cleanMime]) return map[cleanMime];
+  if (originalname && originalname.includes(".")) {
+    return originalname.split(".").pop().toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+  }
+  return "jpg";
+}
+
+function extractTextFromDocResults(payload) {
+  if (!payload) return "";
+  if (typeof payload === "string") return payload.trim();
+
+  const parts = [];
+  const pushIfString = (val) => {
+    if (typeof val === "string" && val.trim()) parts.push(val.trim());
+  };
+
+  pushIfString(payload.markdown);
+  pushIfString(payload.md);
+  pushIfString(payload.text);
+  pushIfString(payload.content);
+
+  if (Array.isArray(payload.pages)) {
+    for (const page of payload.pages) {
+      if (typeof page === "string") pushIfString(page);
+      else if (page && typeof page === "object") {
+        pushIfString(page.markdown || page.md || page.text || page.content);
+        if (Array.isArray(page.blocks)) {
+          for (const block of page.blocks) {
+            pushIfString(block?.text || block?.content || block?.markdown);
+          }
+        }
+      }
+    }
+  }
+
+  if (Array.isArray(payload.blocks)) {
+    for (const block of payload.blocks) {
+      pushIfString(block?.text || block?.content || block?.markdown);
+    }
+  }
+
+  if (payload.results) {
+    if (Array.isArray(payload.results)) {
+      for (const item of payload.results) {
+        pushIfString(extractTextFromDocResults(item));
+      }
+    } else {
+      pushIfString(extractTextFromDocResults(payload.results));
+    }
+  }
+
+  if (payload.data && payload.data !== payload) {
+    pushIfString(extractTextFromDocResults(payload.data));
+  }
+
+  return parts.join("\n").trim();
+}
+
+/**
+ * Call 5: Sarvam Document AI / Sarvam Vision (Async Parse Job)
+ * Verified endpoints:
+ *   1. POST /doc-ai/v1/job/parse
+ *   2. GET  /doc-ai/v1/job/{job_id}/status
+ *   3. GET  /doc-ai/v1/job/{job_id}/results
+ */
+export async function parseDocumentImage({
+  buffer,
+  mimetype = "image/jpeg",
+  originalname = "price-list.jpg",
+  language = "en",
+  apiKey,
+  baseUrl = process.env.SARVAM_DOC_AI_BASE_URL || SARVAM_BASE_URL,
+  pollIntervalMs = DOC_AI_POLL_INTERVAL_MS,
+  maxPollMs = DOC_AI_MAX_POLL_MS,
+  fetchFn = fetch,
+}) {
+  const cleanMime = String(mimetype || "image/jpeg").split(";")[0].trim() || "image/jpeg";
+  const ext = getDocExtension(cleanMime, originalname);
+  const lang = resolveLanguage(language);
+
+  const formData = new FormData();
+  formData.append("file", new Blob([buffer], { type: cleanMime }), `rate-card.${ext}`);
+  formData.append("language", lang.code);
+  formData.append("output_format", "md");
+
+  const startData = await callSarvam(
+    `${baseUrl}/doc-ai/v1/job/parse`,
+    {
+      method: "POST",
+      headers: {
+        "api-subscription-key": apiKey,
+      },
+      body: formData,
+    },
+    {
+      stage: "doc_ai",
+      stageLabel: "price list scanning (Sarvam Vision)",
+      fetchFn,
+    }
+  );
+
+  // Some deployments might return inline parsed content directly.
+  const inlineText = extractTextFromDocResults(startData);
+  if (inlineText && !startData?.job_id) {
+    return inlineText;
+  }
+
+  const jobId = startData?.job_id;
+  if (!jobId) {
+    throw new SarvamApiError("No job_id returned by Document AI", {
+      stage: "doc_ai",
+      status: 502,
+      userMessage: "Could not start scanning the price list image. Please try another photo.",
+    });
+  }
+
+  const deadline = Date.now() + maxPollMs;
+  let status = String(startData?.status || "pending").toLowerCase();
+
+  while (!["completed", "partially_completed", "failed", "rejected"].includes(status)) {
+    if (Date.now() >= deadline) {
+      throw new SarvamApiError("Document AI polling timed out", {
+        stage: "doc_ai",
+        status: 504,
+        userMessage: "Scanning the photo took too long. Please try a clearer, smaller image.",
+      });
+    }
+    if (pollIntervalMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+    }
+
+    const statusData = await callSarvam(
+      `${baseUrl}/doc-ai/v1/job/${encodeURIComponent(jobId)}/status`,
+      {
+        method: "GET",
+        headers: {
+          "api-subscription-key": apiKey,
+        },
+      },
+      {
+        stage: "doc_ai",
+        stageLabel: "price list scan status (Sarvam Vision)",
+        fetchFn,
+      }
+    );
+    status = String(statusData?.status || statusData?.state || "").toLowerCase();
+  }
+
+  if (status === "failed" || status === "rejected") {
+    throw new SarvamApiError(`Document AI job ${status}`, {
+      stage: "doc_ai",
+      status: 422,
+      userMessage: "Sarvam Vision could not read that image. Try a brighter, clearer photo of the price list.",
+    });
+  }
+
+  const resultsData = await callSarvam(
+    `${baseUrl}/doc-ai/v1/job/${encodeURIComponent(jobId)}/results?format=md`,
+    {
+      method: "GET",
+      headers: {
+        "api-subscription-key": apiKey,
+      },
+    },
+    {
+      stage: "doc_ai",
+      stageLabel: "price list scan results (Sarvam Vision)",
+      fetchFn,
+    }
+  );
+
+  const extractedText = extractTextFromDocResults(resultsData);
+  if (!extractedText) {
+    throw new SarvamApiError("Empty text returned by Document AI", {
+      stage: "doc_ai",
+      status: 422,
+      userMessage: "No readable text found in that photo. Please upload a clearer rate card image.",
+    });
+  }
+
+  return extractedText;
+}
+
+/**
+ * Parses OCR text from Sarvam Vision into structured store catalog entries via Sarvam 105B.
+ */
+export async function extractCatalogFromText({
+  text,
+  apiKey,
+  model = process.env.SARVAM_LLM_MODEL || "sarvam-105b-conversations",
+  fetchFn = fetch,
+}) {
+  const systemPrompt = `You extract grocery store price list entries from OCR text of a rate card or wholesale bill.
+Return ONLY valid JSON: {"items":[{"name":"...","unit":"kg","unit_price":60}]}
+
+RULES:
+- Extract every product row that has a readable numeric price (> 0).
+- Use clean English product names (translate Telugu/Hindi names cleanly if needed).
+- Normalize unit to one of: kg, liter, packet, piece, dozen, pcs (default "pcs" if unspecified).
+- unit_price must be a positive number in INR (strip ₹, Rs, /- symbols).
+- Never invent items not present in the OCR text.`;
+
+  const payload = {
+    model,
+    messages: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: `OCR Text:\n${String(text || "").slice(0, 6000)}` },
+    ],
+    temperature: 0.1,
+    max_tokens: 4096,
+    response_format: { type: "json_object" },
+  };
+
+  if (!model.includes("conversations")) {
+    payload.reasoning_effort = null;
+  }
+
+  const data = await callSarvam(
+    `${SARVAM_BASE_URL}/v2/chat/completions`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "api-subscription-key": apiKey,
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
+    },
+    {
+      stage: "llm",
+      stageLabel: "price list parsing (Sarvam 105B)",
+      fetchFn,
+    }
+  );
+
+  const content = data?.choices?.[0]?.message?.content;
+  if (!content || typeof content !== "string") {
+    throw new SarvamApiError("Empty catalog extraction response", {
+      stage: "llm",
+      status: 502,
+      userMessage: "Could not parse items from the scanned text. Please try again.",
+    });
+  }
+
+  return content;
 }

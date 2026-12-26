@@ -1,8 +1,22 @@
 export const LANGUAGE_OPTIONS = [
-  { key: "te", code: "te-IN", label: "తెలుగు", name: "Telugu" },
   { key: "en", code: "en-IN", label: "English", name: "English" },
+  { key: "te", code: "te-IN", label: "తెలుగు", name: "Telugu" },
   { key: "hi", code: "hi-IN", label: "हिन्दी", name: "Hindi" },
+  { key: "ta", code: "ta-IN", label: "தமிழ்", name: "Tamil" },
+  { key: "kn", code: "kn-IN", label: "ಕನ್ನಡ", name: "Kannada" },
+  { key: "ml", code: "ml-IN", label: "മലയാളം", name: "Malayalam" },
+  { key: "bn", code: "bn-IN", label: "বাংলা", name: "Bengali" },
+  { key: "mr", code: "mr-IN", label: "मराठी", name: "Marathi" },
+  { key: "gu", code: "gu-IN", label: "ગુજરાતી", name: "Gujarati" },
+  { key: "pa", code: "pa-IN", label: "ਪੰਜਾਬੀ", name: "Punjabi" },
+  { key: "od", code: "od-IN", label: "ଓଡ଼ିଆ", name: "Odia" },
 ];
+
+export function getLanguageOption(key) {
+  return (
+    LANGUAGE_OPTIONS.find((opt) => opt.key === key) || LANGUAGE_OPTIONS[0]
+  );
+}
 
 export function roundCurrency(value) {
   const num = Number(value);
@@ -59,4 +73,119 @@ export function createBase64AudioUrl(base64, mime = "audio/wav") {
   }
   const blob = new Blob([bytes], { type: mime });
   return URL.createObjectURL(blob);
+}
+
+export function buildUpiUri({ upiId = "voicebill@upi", grandTotal = 0, storeName = "VoiceBill Kirana" }) {
+  const cleanId = String(upiId || "voicebill@upi").trim() || "voicebill@upi";
+  const amount = roundCurrency(grandTotal).toFixed(2);
+  const params = new URLSearchParams({
+    pa: cleanId,
+    pn: storeName,
+    am: amount,
+    cu: "INR",
+  });
+  return `upi://pay?${params.toString()}`;
+}
+
+export function buildWhatsAppReceiptText({
+  items = [],
+  grandTotal = 0,
+  storeName = "VoiceBill Kirana",
+}) {
+  const lines = [
+    `*${storeName}*`,
+    `------------------------`,
+  ];
+
+  for (const item of items) {
+    const label = item.display_name || item.name;
+    const priceText = item.price_missing ? "Price pending" : formatINR(item.line_total);
+    lines.push(`${label} (${item.qty} ${item.unit || "pcs"}) — ${priceText}`);
+  }
+
+  lines.push(`------------------------`);
+  lines.push(`*Grand Total: ${formatINR(grandTotal)}*`);
+  lines.push(`Thank you for shopping with us!`);
+  return lines.join("\n");
+}
+
+function getTodayKey() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+const DAILY_SALES_KEY = "voicebill-daily-sales";
+const CUSTOM_CATALOG_KEY = "voicebill-custom-catalog";
+const UPI_ID_KEY = "voicebill-upi-id";
+
+export function loadDailySales() {
+  const today = getTodayKey();
+  try {
+    const raw = localStorage.getItem(DAILY_SALES_KEY);
+    if (!raw) return { date: today, bills: 0, total: 0 };
+    const parsed = JSON.parse(raw);
+    if (parsed?.date !== today) {
+      return { date: today, bills: 0, total: 0 };
+    }
+    return {
+      date: today,
+      bills: Math.max(0, Number(parsed.bills) || 0),
+      total: roundCurrency(parsed.total),
+    };
+  } catch {
+    return { date: today, bills: 0, total: 0 };
+  }
+}
+
+export function recordCompletedSale(amount) {
+  const current = loadDailySales();
+  const next = {
+    date: current.date,
+    bills: current.bills + 1,
+    total: roundCurrency(current.total + roundCurrency(amount)),
+  };
+  try {
+    localStorage.setItem(DAILY_SALES_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage errors
+  }
+  return next;
+}
+
+export function loadCustomCatalog() {
+  try {
+    const raw = localStorage.getItem(CUSTOM_CATALOG_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomCatalog(items) {
+  try {
+    localStorage.setItem(CUSTOM_CATALOG_KEY, JSON.stringify(items));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function loadUpiId() {
+  try {
+    return localStorage.getItem(UPI_ID_KEY) || "voicebill@upi";
+  } catch {
+    return "voicebill@upi";
+  }
+}
+
+export function saveUpiId(upiId) {
+  try {
+    localStorage.setItem(UPI_ID_KEY, String(upiId || "").trim() || "voicebill@upi");
+  } catch {
+    // Ignore storage errors
+  }
 }

@@ -1,7 +1,8 @@
+import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Moon, ReceiptText, Sun } from "lucide-react";
+import { Check, ChevronDown, Globe, Moon, ReceiptText, Sun } from "lucide-react";
 import { cn } from "../lib/utils.js";
-import { LANGUAGE_OPTIONS } from "../utils/format.js";
+import { LANGUAGE_OPTIONS, getLanguageOption } from "../utils/format.js";
 
 export default function Header({
   language,
@@ -10,6 +11,26 @@ export default function Header({
   onToggleTheme,
 }) {
   const isDark = theme === "dark";
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef(null);
+  const currentLang = getLanguageOption(language);
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (menuRef.current && !menuRef.current.contains(event.target)) {
+        setMenuOpen(false);
+      }
+    };
+    const handleEsc = (event) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEsc);
+    };
+  }, []);
 
   return (
     <header className="no-print sticky top-0 z-30 border-b border-stone-200/70 bg-paper/80 backdrop-blur-xl transition-colors duration-200 dark:border-zinc-800/80 dark:bg-zinc-950/80">
@@ -29,40 +50,71 @@ export default function Header({
           </div>
         </div>
 
-        {/* Right Controls: Spring Language Switcher + Theme Toggle */}
+        {/* Right Controls: 11-Language Selector Dropdown + Theme Toggle */}
         <div className="flex items-center gap-2">
-          <div
-            role="radiogroup"
-            aria-label="Voice readout language"
-            className="flex items-center rounded-full border border-stone-200/90 bg-white/90 p-0.5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/90"
-          >
-            {LANGUAGE_OPTIONS.map((opt) => {
-              const active = language === opt.key;
-              return (
-                <button
-                  key={opt.key}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => onLanguageChange(opt.key)}
-                  className={cn(
-                    "relative rounded-full px-2.5 py-1 text-xs font-semibold transition-colors sm:px-3",
-                    active
-                      ? "text-white"
-                      : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
-                  )}
+          <div ref={menuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-haspopup="listbox"
+              aria-expanded={menuOpen}
+              aria-label="Select voice and translation language"
+              className="flex items-center gap-1.5 rounded-full border border-stone-200/90 bg-white/95 px-3 py-1.5 text-xs font-semibold text-zinc-800 shadow-sm transition-colors hover:bg-stone-100 dark:border-zinc-800 dark:bg-zinc-900/95 dark:text-zinc-100 dark:hover:bg-zinc-800"
+            >
+              <Globe className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
+              <span>{currentLang.label}</span>
+              <ChevronDown
+                className={cn(
+                  "h-3.5 w-3.5 text-zinc-400 transition-transform duration-200",
+                  menuOpen && "rotate-180"
+                )}
+              />
+            </button>
+
+            <AnimatePresence>
+              {menuOpen && (
+                <motion.ul
+                  role="listbox"
+                  aria-label="Supported languages"
+                  initial={{ opacity: 0, y: 6, scale: 0.96 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 6, scale: 0.96 }}
+                  transition={{ type: "spring", stiffness: 450, damping: 30 }}
+                  className="absolute right-0 mt-2 max-h-80 w-48 overflow-y-auto rounded-2xl border border-stone-200/90 bg-white/98 p-1.5 shadow-xl backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-900/98"
                 >
-                  {active && (
-                    <motion.span
-                      layoutId="voicebill-lang-pill"
-                      transition={{ type: "spring", stiffness: 500, damping: 34 }}
-                      className="absolute inset-0 rounded-full bg-emerald-700 shadow-sm dark:bg-emerald-600"
-                    />
-                  )}
-                  <span className="relative z-10">{opt.label}</span>
-                </button>
-              );
-            })}
+                  {LANGUAGE_OPTIONS.map((opt) => {
+                    const active = opt.key === language;
+                    return (
+                      <li key={opt.key} role="option" aria-selected={active}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onLanguageChange(opt.key);
+                            setMenuOpen(false);
+                          }}
+                          className={cn(
+                            "flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs transition-colors",
+                            active
+                              ? "bg-emerald-50 font-bold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300"
+                              : "font-medium text-zinc-700 hover:bg-stone-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                          )}
+                        >
+                          <span className="flex flex-col">
+                            <span>{opt.label}</span>
+                            {opt.label !== opt.name && (
+                              <span className="text-[10px] font-normal text-zinc-400 dark:text-zinc-500">
+                                {opt.name}
+                              </span>
+                            )}
+                          </span>
+                          {active && <Check className="h-3.5 w-3.5 shrink-0" />}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </motion.ul>
+              )}
+            </AnimatePresence>
           </div>
 
           <motion.button

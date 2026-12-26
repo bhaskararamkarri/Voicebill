@@ -1,10 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  SUPPORTED_LANGUAGES,
   buildExtractionSystemPrompt,
   buildFinalBill,
   buildSummarySpeech,
+  mergeCatalogs,
   parseAndNormalizeBill,
+  parseScannedCatalogItems,
+  resolveLanguage,
   splitTranscriptIntoBatches,
   stripCodeFences,
 } from "../src/billUtils.js";
@@ -231,4 +235,45 @@ test("parseAndNormalizeBill handles 14-item Telugu/English vegetable list withou
   assert.equal(bill.grand_total, 305);
   assert.match(bill.summary_speech, /305/);
   assert.match(bill.summary_speech, /9 వస్తువులకు/);
+});
+
+test("all 11 languages resolve cleanly (including od-IN) with summary speech templates", () => {
+  const keys = Object.keys(SUPPORTED_LANGUAGES);
+  assert.equal(keys.length, 11);
+  assert.equal(resolveLanguage("od-IN").code, "od-IN");
+  assert.equal(resolveLanguage("odia").code, "od-IN");
+  assert.equal(resolveLanguage("or-IN").code, "od-IN");
+  assert.equal(resolveLanguage("ta").code, "ta-IN");
+  assert.equal(resolveLanguage("bn").code, "bn-IN");
+
+  for (const key of keys) {
+    const base = buildSummarySpeech(250, key, 0);
+    const missing = buildSummarySpeech(250, key, 2);
+    assert.ok(base.includes("250"), `Missing amount in ${key}: ${base}`);
+    assert.ok(missing.includes("250") && missing.includes("2"), `Missing count in ${key}: ${missing}`);
+  }
+});
+
+test("mergeCatalogs overrides base prices and parseScannedCatalogItems sanitizes OCR output", () => {
+  const scanned = parseScannedCatalogItems(
+    JSON.stringify({
+      items: [
+        { name: "Sona Masoori Rice", unit: "kg", unit_price: 72 },
+        { name: "Maggi Noodles", unit: "packet", unit_price: 14 },
+        { name: "Bad Row", unit: "kg", unit_price: 0 },
+        { name: "maggi noodles", unit: "packet", unit_price: 15 },
+      ],
+    })
+  );
+  assert.equal(scanned.length, 2);
+  assert.equal(scanned[0].unit_price, 72);
+  assert.equal(scanned[1].name, "Maggi Noodles");
+
+  const merged = mergeCatalogs(SAMPLE_CATALOG, scanned);
+  const rice = merged.find((i) => i.name === "Sona Masoori Rice");
+  const maggi = merged.find((i) => i.name === "Maggi Noodles");
+  assert.equal(rice.unit_price, 72);
+  assert.equal(rice.custom, true);
+  assert.equal(maggi.unit_price, 14);
+  assert.equal(maggi.custom, true);
 });

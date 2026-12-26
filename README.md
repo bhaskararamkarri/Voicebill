@@ -2,36 +2,39 @@
 
 **A voice-first billing web app for local Indian kirana & retail shopkeepers**, built for the Sarvam Year-End Hackathon.
 
-Speak an order naturally in **Telugu, Hindi, English, or code-mixed Hinglish/Tenglish** — get a clean itemized ₹ receipt, editable live totals, and a spoken voice readout in seconds.
+Speak an order naturally for **any duration** in **10 Indian languages + English** (or code-mixed speech) — get an instant itemized ₹ receipt, live price-card scanning, translated receipts, spoken totals, dynamic UPI QR payment, 1-click WhatsApp sharing, and daily sales tracking.
 
 ---
 
 ## Problem Statement
 
-Local Indian kirana shopkeepers juggle dozens of customers during peak hours while handling mixed-language requests (*"2 kg Sona Masoori biyyam, half liter oil, 1 packet milk"*). Typing item names into traditional POS apps slows them down, increases errors, and locks out less tech-savvy shop owners.
+Local Indian kirana shopkeepers juggle dozens of customers during peak hours while handling mixed-language requests (*"2 kg Sona Masoori biyyam, half liter oil, 1 packet Maggi"*) and handwritten wholesale price lists. Typing item names into traditional POS apps slows them down, increases errors, and locks out less tech-savvy shop owners.
 
 ## Solution
 
 **VoiceBill** turns any smartphone or laptop browser into a zero-onboarding voice billing counter:
 
-1. **Tap or Hold the Mic** and speak items naturally in any Indian language mix.
-2. **Instant Itemized Receipt** matched against the store's `catalog.json` (with editable quantities and amber-highlighted inputs for items not yet in the price list).
-3. **Spoken Bill Total** read aloud in Telugu (`te-IN`), English (`en-IN`), or Hindi (`hi-IN`).
-4. **One-Tap Finish** — Replay Voice Total (re-speaks live after any edit or language switch), Print Bill (`window.print()` receipt layout), or start a New Bill.
+1. **Unlimited Voice Recording** — tap or hold the mic and speak for as long as needed (seamless 25s background chunking keeps every request under Sarvam Saaras REST's 30s limit with live growing transcripts).
+2. **Instant Itemized Receipt** — matches catalog prices (plus your scanned rate-card prices!), handles quantity-less Telugu/Hindi/English lists (`qty: 1`), and keeps every unlisted item with amber **Add price** inputs.
+3. **10 Indian Languages + English** — spoken Bulbul v3 totals and Mayura receipt translation across **English (`en-IN`)**, **Telugu (`te-IN`)**, **Hindi (`hi-IN`)**, **Tamil (`ta-IN`)**, **Kannada (`kn-IN`)**, **Malayalam (`ml-IN`)**, **Bengali (`bn-IN`)**, **Marathi (`mr-IN`)**, **Gujarati (`gu-IN`)**, **Punjabi (`pa-IN`)**, and **Odia (`od-IN`)**.
+4. **Scan Rate Card / Price List** — snap a photo of a handwritten or printed price list; Sarvam Vision + Sarvam 105B turn it into usable store prices persisted locally.
+5. **Real-World Kirana Counter Polish** — Dynamic **UPI QR code**, **1-click WhatsApp receipt**, clean **Print Bill** receipt (`@media print`), and daily **Today's Bills | Total Sales** tracker.
 
 ---
 
-## Sarvam AI Products Used
+## 5 Sarvam AI Products Used
 
 All endpoints use the `api-subscription-key` header and follow verified documentation from [docs.sarvam.ai](https://docs.sarvam.ai):
 
-| Pipeline Stage | Product | Model | Verified Endpoint | Role in VoiceBill |
+| # | Product | Model | Verified Endpoint | Role in VoiceBill |
 | :--- | :--- | :--- | :--- | :--- |
-| **1. Speech-to-Text** | **Saaras** | `saaras:v4` | `POST https://api.sarvam.ai/speech-to-text` | Auto-detects spoken language (`language_code: "unknown"`) in `codemix` mode so Telugu/Hindi/English item names stay crisp and numbers normalize cleanly. |
-| **2. Structured Extraction** | **Sarvam 105B** | `sarvam-105b` | `POST https://api.sarvam.ai/v2/chat/completions` | Matches transcript against `catalog.json` aliases, converts fractions (`half kg` → `0.5 kg`, `1 dozen` → `12`), flags unknown items with `price_missing: true`, and returns strict JSON (`reasoning_effort: null`, `response_format: json_object`). |
-| **3. Text-to-Speech** | **Bulbul** | `bulbul:v3` | `POST https://api.sarvam.ai/text-to-speech` | Synthesizes natural spoken totals (`language_code`: `te-IN` / `en-IN` / `hi-IN`, speaker: `shubh`) returned as base64 WAV audio. |
+| **1** | **Saaras** (STT) | `saaras:v4` | `POST https://api.sarvam.ai/speech-to-text` | Auto-detects spoken language (`language_code: "unknown"`) in `codemix` mode across 25-second chunks for unlimited recording length. |
+| **2** | **Sarvam 105B** (LLM) | `sarvam-105b-conversations` | `POST https://api.sarvam.ai/v2/chat/completions` | Batches long transcripts into compact JSON extraction, handles quantity-less Telugu/Hindi/English lists, preserves unlisted items (`price_missing: true`), and structures scanned price-list text (with `sarvam-105b` `reasoning_effort: "low"` fallback on empty batches). |
+| **3** | **Bulbul** (TTS) | `bulbul:v3` | `POST https://api.sarvam.ai/text-to-speech` | Speaks the final bill total in **all 10 Indian languages + English** (speaker: `shubh`, including `od-IN` for Odia). |
+| **4** | **Mayura** (Translate) | `mayura:v1` | `POST https://api.sarvam.ai/translate` | Translates receipt item names into the customer's chosen Indian language via **Translate Receipt** (`POST /api/translate-bill`). |
+| **5** | **Document AI / Sarvam Vision** | `sarvam-vision` | `POST /doc-ai/v1/job/parse` → `GET /status` → `GET /results` | Extracts text/tables from uploaded photos or PDFs of handwritten/printed rate cards (`POST /api/scan-catalog`) to populate custom store prices. |
 
-> **Deterministic math guarantee:** After `sarvam-105b` returns JSON, the Express backend verifies catalog prices, recomputes `line_total = qty × unit_price` and `grand_total`, and constructs `summary_speech` from the verified total so spoken audio always matches the receipt.
+> **Deterministic math guarantee:** The backend verifies matched catalog prices (custom scanned items override defaults), recomputes `line_total = qty × unit_price` and `grand_total`, and builds spoken totals from verified math so audio always matches the receipt.
 
 ---
 
@@ -39,27 +42,29 @@ All endpoints use the `api-subscription-key` header and follow verified document
 
 ```text
 Voicebill/
-├── .gitignore                 # Ignores .env, node_modules, and dist
+├── .gitignore                        # Ignores .env, node_modules, and dist
 ├── README.md
-├── server/                    # Node.js + Express backend (ESM)
-│   ├── .env.example           # SARVAM_API_KEY & optional model overrides
-│   ├── catalog.json           # 28 kirana items with ₹ prices & TE/HI/EN aliases
+├── server/                           # Node.js + Express backend (ESM)
+│   ├── .env.example                  # SARVAM_API_KEY & optional model overrides
+│   ├── catalog.json                  # 28 starter kirana items with ₹ prices & TE/HI/EN aliases
 │   ├── src/
-│   │   ├── index.js           # Express routes: /api/health, /api/catalog, /api/voice-bill, /api/tts
-│   │   ├── sarvam.js          # Verified Saaras v4, Sarvam 105B, Bulbul v3 client
-│   │   └── billUtils.js       # Prompt builder, JSON parser, math & speech helpers
+│   │   ├── index.js                  # /api/health, /api/catalog, /api/transcribe, /api/bill-from-transcript, /api/voice-bill, /api/tts, /api/translate-bill, /api/scan-catalog
+│   │   ├── sarvam.js                 # Verified client for all 5 Sarvam AI products
+│   │   └── billUtils.js              # 11-lang speech templates, batching, catalog merge & validators
 │   └── tests/
-│       ├── api.test.js        # Mocked end-to-end API contract tests
-│       └── billUtils.test.js  # Unit tests for parsing, math & speech output
-└── client/                    # React + Vite + Tailwind CSS frontend
+│       ├── api.test.js               # Mocked API contract tests for all endpoints
+│       └── billUtils.test.js         # Unit tests (32-item & 14-item Telugu lists, 11 languages, mergeCatalogs)
+└── client/                           # React + Vite + Tailwind CSS + Motion frontend
     └── src/
-        ├── App.jsx            # Single-screen receipt & audio controller
+        ├── App.jsx                   # Single-screen receipt, chunk queue, sales counter & modals
         ├── components/
-        │   ├── Header.jsx         # VoiceBill wordmark + Telugu/English/Hindi toggle
-        │   ├── MicButton.jsx      # Tap-or-hold MediaRecorder control (28s auto-stop)
-        │   ├── ReceiptTable.jsx   # Editable receipt table with live ₹ totals
-        │   └── CatalogDrawer.jsx  # Collapsible searchable store price list
-        └── utils/format.js    # INR formatting, timer, math & base64 audio helper
+        │   ├── Header.jsx            # VoiceBill wordmark + 11-language dropdown + Light/Dark toggle
+        │   ├── MicButton.jsx         # Unlimited tap/hold MediaRecorder (25s background rotation)
+        │   ├── kokonut/StatusIsland.jsx # Dynamic Island status & expandable live transcript pill
+        │   ├── ReceiptTable.jsx      # Translate Receipt toggle + editable qty/₹ rate rows
+        │   ├── CatalogDrawer.jsx     # Searchable price list + Scan Price List (Photo) flow
+        │   └── UpiQrModal.jsx        # Live UPI payment QR modal (editable saved UPI ID)
+        └── utils/format.js           # 11 language options, INR formatting, UPI/WhatsApp/localStorage helpers
 ```
 
 ---
@@ -67,55 +72,41 @@ Voicebill/
 ## Local Setup Instructions
 
 ### Prerequisites
-- **Node.js 20+** (tested with Node 26)
+- **Node.js 20+**
 - A **Sarvam AI API key** from [dashboard.sarvam.ai](https://dashboard.sarvam.ai)
 
-### 1. Configure Backend Environment
+### 1. Backend (`/server`)
 ```bash
 cd server
-cp .env.example .env
-# Edit .env and paste your real SARVAM_API_KEY
+cp .env.example .env    # PowerShell: Copy-Item .env.example .env
+# Add your real SARVAM_API_KEY to server/.env
 npm install
-npm run dev
+npm run dev             # http://localhost:5000
 ```
-The API server starts on `http://localhost:5000`.
 
-*(Windows PowerShell: use `Copy-Item .env.example .env` instead of `cp`.)*
-
-### 2. Start Frontend
-In a second terminal:
+### 2. Frontend (`/client`)
 ```bash
 cd client
 npm install
-npm run dev
+npm run dev             # http://localhost:5173 (proxies /api to localhost:5000)
 ```
-Open `http://localhost:5173`. Vite proxies all `/api/*` requests to `http://localhost:5000`.
 
-### 3. Run Automated Tests & Build Check
+### 3. Tests & Production Build
 ```bash
-# Backend unit + mocked Sarvam API contract tests
-cd server
-npm test
-
-# Frontend production build check
-cd ../client
-npm run build
+cd server && npm test
+cd ../client && npm run build
 ```
 
 ---
 
-## Hackathon Demo Flow
+## Deployment
 
-1. **English order:** Tap the mic and say *"2 kg Sona Masoori rice, half liter sunflower oil, 1 packet milk"*. Watch the transcript pill appear, itemized rows calculate automatically, and Bulbul read the total aloud.
-2. **Code-mixed Telugu / Hindi order:** Switch the header toggle to **తెలుగు** (or **हिन्दी**) and say *"రెండు కిలోల బియ్యం, ఒక ప్యాకెట్ పాలు"* or *"do kilo pyaaz, 6 ande"*. Verify native readout audio.
-3. **Unknown item (`price_missing`):** Say *"1 packet Maggi"* (intentionally not in `catalog.json`). Notice the amber **Add price** prompt, enter `14`, and watch the **Grand Total** recalculate live.
-4. **Edit & Replay:** Tap `+` / `-` on any row or switch the TTS language toggle, then press **Replay Voice Total** to hear the updated bill via `POST /api/tts`.
-5. **Print & Reset:** Click **Print Bill** for a clean receipt view (`@media print`) or **New Bill** for the next customer.
-6. **Browse Price List:** Expand **View Store Price List** at the bottom to inspect or search all 28 catalog items.
+- **Frontend (Vercel):** Root directory `client`, Framework `vite`, Build Command `npm run build`, Output Directory `dist`, Env var `VITE_API_URL=<your-render-url>`.
+- **Backend (Render):** Root directory `server`, Start Command `npm start` (`node src/index.js`), Env vars `SARVAM_API_KEY`, `FRONTEND_URL=<your-vercel-url>`.
 
 ---
 
 ## Security Notes
 
-- Your `SARVAM_API_KEY` stays strictly on the backend (`/server/.env`) and is never exposed to the browser or client bundle.
-- Root `.gitignore` strictly excludes `.env`, `.env.*`, `node_modules/`, and `dist/`.
+- `SARVAM_API_KEY` stays strictly on the backend (`/server/.env` / Render env vars) and is never sent to the browser.
+- `.gitignore` excludes `.env`, `.env.*`, `node_modules/`, and `dist/`.
