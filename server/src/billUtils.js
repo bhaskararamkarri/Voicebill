@@ -69,19 +69,20 @@ ${JSON.stringify(compactCatalog)}
 
 STRICT RULES:
 1. Return ONLY a single valid JSON object. No markdown, no explanation, no extra keys.
-2. Match spoken items to the closest catalog entry using item name or aliases (e.g., "biyyam"/"chawal" -> "Sona Masoori Rice", "ullipayalu"/"pyaaz" -> "Onions", "paalu"/"doodh" -> "Full Cream Milk", "pappu"/"dal" -> "Toor Dal", "guddu"/"anda" -> "Eggs").
-3. Convert common spoken quantities carefully:
+2. Extract EVERY product/item and quantity mentioned in the transcript — NEVER drop or ignore an item just because it is not in catalog.json.
+3. Match spoken items to the closest catalog entry using item name or Telugu/Hindi/English aliases (e.g., "biyyam"/"chawal" -> "Sona Masoori Rice", "ullipayalu"/"pyaaz" -> "Onions", "paalu"/"doodh" -> "Full Cream Milk", "pappu"/"dal" -> "Toor Dal", "guddu"/"anda" -> "Eggs").
+4. Convert common spoken quantities carefully:
    - "half kg" / "aadha kilo" / "ara kilo" -> qty: 0.5, unit: "kg"
    - "quarter kg" / "paav kilo" / "paavu kilo" / "250 grams" -> qty: 0.25, unit: "kg"
    - "half liter" / "aadha liter" / "500 ml" -> qty: 0.5, unit: "liter"
    - "1 dozen eggs" / "ek darjan ande" / "oka dozen gudlu" -> qty: 12, unit: "piece"
    - If no quantity is mentioned, default qty to 1.
    - Combine duplicate mentions of the same item by summing qty.
-4. For catalog items: use the exact catalog "name", "unit", and "unit_price", and set "price_missing": false.
-5. For items NOT in the catalog: keep a clean English display name, infer the unit (kg/liter/packet/piece), set "unit_price": 0, "line_total": 0, and "price_missing": true.
-6. Compute "line_total" = qty * unit_price and "grand_total" = sum of line_total.
-7. Set "summary_speech" to one short natural sentence announcing the total bill in ${lang.name} (${lang.code}).
-8. If the transcript has no recognizable store items, return "items": [] and "grand_total": 0.
+5. For items IN the catalog: use the exact catalog "name", "unit", and "unit_price", and set "price_missing": false.
+6. For items NOT in the catalog (e.g., "1 packet Maggi", "2 Dairy Milk", "1 kg apples"): STILL include them in the "items" array with a clean spoken name, quantity, unit (default to "pcs" if not mentioned), "unit_price": 0, "line_total": 0, and "price_missing": true. NEVER guess prices for unlisted items.
+7. Compute "line_total" = qty * unit_price and "grand_total" = sum of line_total.
+8. Set "summary_speech" to one short natural sentence announcing the total bill in ${lang.name} (${lang.code}).
+9. Only return "items": [] and "grand_total": 0 if the transcript contains no products or items at all.
 
 REQUIRED JSON SHAPE:
 {
@@ -94,10 +95,18 @@ REQUIRED JSON SHAPE:
       "unit_price": 60,
       "line_total": 120,
       "price_missing": false
+    },
+    {
+      "name": "Maggi",
+      "qty": 1,
+      "unit": "packet",
+      "unit_price": 0,
+      "line_total": 0,
+      "price_missing": true
     }
   ],
   "grand_total": 120,
-  "summary_speech": "${buildSummarySpeech(120, lang.key, 0)}"
+  "summary_speech": "${buildSummarySpeech(120, lang.key, 1)}"
 }`;
 }
 
@@ -145,9 +154,9 @@ export function parseAndNormalizeBill(rawContent, transcript, catalog, langInput
     const qtyNum = Number(raw.qty);
     const qty = Number.isFinite(qtyNum) && qtyNum > 0 ? roundCurrency(qtyNum) : 1;
 
-    let unitPrice = Number(raw.unit_price);
-    let priceMissing = Boolean(raw.price_missing);
-    let unit = String(raw.unit || "").trim() || "piece";
+    let unitPrice = 0;
+    let priceMissing = true;
+    let unit = String(raw.unit || "").trim() || "pcs";
     let name = rawName;
 
     if (matched) {
@@ -155,11 +164,10 @@ export function parseAndNormalizeBill(rawContent, transcript, catalog, langInput
       unit = matched.unit;
       unitPrice = matched.unit_price;
       priceMissing = false;
-    } else if (!Number.isFinite(unitPrice) || unitPrice <= 0 || priceMissing) {
+    } else {
+      // Always preserve unmatched items and never trust guessed LLM prices.
       unitPrice = 0;
       priceMissing = true;
-    } else {
-      unitPrice = roundCurrency(unitPrice);
     }
 
     const lineTotal = priceMissing ? 0 : roundCurrency(qty * unitPrice);
