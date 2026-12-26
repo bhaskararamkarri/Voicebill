@@ -175,7 +175,8 @@ export async function extractBillItems({
   catalog,
   language = "en",
   apiKey,
-  model = process.env.SARVAM_LLM_MODEL || "sarvam-105b",
+  model = process.env.SARVAM_LLM_MODEL || "sarvam-105b-conversations",
+  reasoningEffort = null,
   fetchFn = fetch,
 }) {
   const payload = {
@@ -187,14 +188,17 @@ export async function extractBillItems({
       },
       {
         role: "user",
-        content: `Transcript: "${transcript}"`,
+        content: `List of items to add to bill:\n${transcript}`,
       },
     ],
     temperature: 0.1,
-    max_tokens: 8192,
-    reasoning_effort: null,
+    max_tokens: 4096,
     response_format: { type: "json_object" },
   };
+
+  if (!model.includes("conversations")) {
+    payload.reasoning_effort = reasoningEffort;
+  }
 
   const data = await callSarvam(
     `${SARVAM_BASE_URL}/v2/chat/completions`,
@@ -216,6 +220,10 @@ export async function extractBillItems({
 
   const choice = data?.choices?.[0];
   if (choice?.finish_reason === "length") {
+    console.error("[VoiceBill] Sarvam 105B hit max_tokens:", {
+      rawLength: String(choice?.message?.content || "").length,
+      rawPreview: String(choice?.message?.content || "").slice(0, 500),
+    });
     throw new SarvamApiError("Sarvam 105B response hit max_tokens", {
       stage: "llm",
       status: 502,
@@ -225,6 +233,7 @@ export async function extractBillItems({
 
   const content = choice?.message?.content;
   if (!content || typeof content !== "string") {
+    console.error("[VoiceBill] Empty Sarvam 105B content:", JSON.stringify(data).slice(0, 500));
     throw new SarvamApiError("Empty content returned by Sarvam 105B", {
       stage: "llm",
       status: 502,
@@ -238,31 +247,33 @@ export async function extractBillItems({
 /**
  * Automatically batches long transcripts (e.g., 30-100+ items) into groups of <=15 items
  * so Sarvam 105B never drops items or hits output token caps.
+ * If a non-empty batch ever unexpectedly returns 0 items, retries once with reasoning_effort="low".
  */
 export async function extractBillBatches({
   transcript,
   catalog,
   language = "en",
   apiKey,
-  model = process.env.SARVAM_LLM_MODEL || "sarvam-105b",
+  model = process.env.SARVAM_LLM_MODEL || "sarvam-105b-conversations",
   fetchFn = fetch,
 }) {
   const batches = splitTranscriptIntoBatches(transcript, 15);
   const allItems = [];
 
   for (const batchTranscript of batches) {
-    const rawContent = await extractBillItems({
+    let rawContent = await extractBillItems({
       transcript: batchTranscript,
       catalog,
       language,
       apiKey,
       model,
+      reasoningEffort: null,
       fetchFn,
     });
 
+    let parsedItems;
     try {
-      const parsedItems = parseExtractedItems(rawContent, catalog);
-      allItems.push(...parsedItems);
+      parsedItems = parseExtractedItems(rawContent, catalog);
     } catch (parseErr) {
       throw new SarvamApiError(parseErr.message, {
         stage: "llm",
@@ -270,6 +281,34 @@ export async function extractBillBatches({
         userMessage: "The AI returned an unreadable bill format. Please tap Retry Bill.",
       });
     }
+
+    // Safety retry if a non-empty batch ever unexpectedly returns 0 items
+    if (parsedItems.length === 0 && batchTranscript.trim().length > 0) {
+      console.warn("[VoiceBill] Empty items for non-empty batch; retrying with sarvam-105b reasoning_effort=low:", {
+        batchTranscript,
+        rawContent,
+      });
+      rawContent = await extractBillItems({
+        transcript: batchTranscript,
+        catalog,
+        language,
+        apiKey,
+        model: "sarvam-105b",
+        reasoningEffort: "low",
+        fetchFn,
+      });
+      try {
+        parsedItems = parseExtractedItems(rawContent, catalog);
+      } catch (parseErr) {
+        throw new SarvamApiError(parseErr.message, {
+          stage: "llm",
+          status: 502,
+          userMessage: "The AI returned an unreadable bill format. Please tap Retry Bill.",
+        });
+      }
+    }
+
+    allItems.push(...parsedItems);
   }
 
   return allItems;

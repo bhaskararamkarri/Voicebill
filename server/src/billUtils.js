@@ -79,44 +79,30 @@ export function buildExtractionSystemPrompt(catalog, langInput = "en") {
   const compactCatalog = catalog.map((item) => ({
     name: item.name,
     unit: item.unit,
-    unit_price: item.unit_price,
     aliases: item.aliases || [],
   }));
 
-  return `You are a billing assistant for an Indian kirana (grocery) shop.
-Extract EVERY purchased item and quantity from the shopkeeper's spoken transcript (which may be in English, Telugu, Hindi, or code-mixed Hinglish/Tenglish).
+  return `You extract grocery items from spoken Telugu, Hindi, English, or code-mixed text into JSON.
 
-STORE CATALOG (JSON):
+STORE CATALOG (use exact catalog "name", "unit", and "price_missing": false when matched):
 ${JSON.stringify(compactCatalog)}
 
-STRICT RULES:
-1. Return ONLY a single compact valid JSON object matching {"items":[...]}. No markdown, no explanation, no extra keys (do NOT repeat transcript or totals).
-2. Extract EVERY product/item and quantity mentioned in the transcript — NEVER drop, skip, or ignore an item just because it is not in catalog.json. Count every item separated by commas or pauses and include ALL of them.
-3. Match spoken items to the closest catalog entry using item name or Telugu/Hindi/English aliases (e.g., "బియ్యం"/"biyyam"/"chawal" -> "Sona Masoori Rice", "గోధుమపిండి"/"atta" -> "Wheat Flour (Atta)", "కందిపప్పు"/"pappu"/"dal" -> "Toor Dal", "పెసరపప్పు" -> "Moong Dal", "శనగపప్పు" -> "Chana Dal", "ఉప్మా రవ్వ"/"rava" -> "Rava (Sooji)", "అటుకులు"/"poha" -> "Poha (Flattened Rice)", "పసుపు"/"haldi" -> "Turmeric Powder (100g)", "పంచదార"/"cheeni" -> "Sugar", "నూనె"/"tel" -> "Sunflower Oil", "సబ్బు"/"sabun" -> "Bath Soap", "tea పొడి"/"chai" -> "Tea Powder (250g)").
-4. Convert common spoken quantities carefully:
-   - "half kg" / "aadha kilo" / "ara kilo" -> qty: 0.5, unit: "kg"
-   - "quarter kg" / "paav kilo" / "paavu kilo" / "250 grams" -> qty: 0.25, unit: "kg"
-   - "half liter" / "aadha liter" / "500 ml" -> qty: 0.5, unit: "liter"
-   - "1 dozen eggs" / "ek darjan ande" / "oka dozen gudlu" -> qty: 12, unit: "piece"
-   - If no quantity is mentioned, default qty to 1.
-   - Combine duplicate mentions of the same item by summing qty.
-5. For items IN the catalog: use the exact catalog "name" (English) and "unit", and set "price_missing": false.
-6. For items NOT in the catalog (e.g., "1 packet Maggi", "2 Dairy Milk", "ఆవాలు", "బెల్లం", "మైదాపిండి"):
-   - STILL include them in the "items" array!
-   - If spoken in Telugu/Hindi, format "name" bilingually as "<native word> (<English name>)", e.g., "ఆవాలు (Mustard Seeds)", "బెల్లం (Jaggery)", "మైదాపిండి (Maida)". If spoken in English or brand name, keep clean English name (e.g., "Maggi", "Dairy Milk").
-   - Default "unit" to "pcs" if not mentioned.
-   - Set "price_missing": true. NEVER guess prices for unlisted items.
-7. Output target language context is ${lang.name} (${lang.code}); only return the "items" array.
-8. Only return {"items":[]} if the transcript contains no products or items at all.
-
-REQUIRED COMPACT JSON SHAPE:
-{
-  "items": [
-    { "name": "Sona Masoori Rice", "qty": 2, "unit": "kg", "price_missing": false },
-    { "name": "ఆవాలు (Mustard Seeds)", "qty": 1, "unit": "pcs", "price_missing": true },
-    { "name": "Maggi", "qty": 1, "unit": "packet", "price_missing": true }
-  ]
-}`;
+RULES:
+- Every comma-separated word, phrase, or product in the transcript is a bill item. Extract ALL of them in order.
+- NEVER drop or skip an item because quantity/number is missing or because it is not in the catalog.
+- If NO number/quantity is spoken (for example: "టమోటా, వంకాయ, carrot" or "ఉల్లిపాయలు kg"), ALWAYS include the item with "qty": 1 (use "unit": "kg" if kg is spoken, otherwise the catalog unit or "pcs").
+- Convert spoken quantities carefully:
+  - "half kg" / "aadha kilo" / "ara kilo" -> qty: 0.5, unit: "kg"
+  - "quarter kg" / "paav kilo" / "250 grams" -> qty: 0.25, unit: "kg"
+  - "half liter" / "500 ml" -> qty: 0.5, unit: "liter"
+  - "1 dozen" / "ek darjan" / "oka dozen" -> qty: 12, unit: "piece"
+- Identify Telugu, Hindi, and English item names accurately:
+  - Catalog examples: ఉల్లిపాయలు -> "Onions", బంగాళదుంపలు -> "Potatoes", టమోటా -> "Tomatoes", పచ్చిమిర్చి -> "Green Chillies", అల్లం -> "Ginger", బియ్యం -> "Sona Masoori Rice", పంచదార -> "Sugar", నూనె -> "Sunflower Oil".
+  - Unlisted examples: వంకాయ -> "Brinjal", బెండకాయ -> "Lady Finger", మునక్కాయ -> "Drumstick", వెల్లుల్లి -> "Garlic", నిమ్మకాయ -> "Lemon", పాలకూర -> "Spinach", కరివేపాకు -> "Curry Leaves".
+- For items IN the catalog: use exact catalog "name" (English), catalog "unit", and "price_missing": false.
+- For items NOT in the catalog: use a clean English display name, set "unit" to the spoken unit (or "pcs" if not mentioned), and set "price_missing": true.
+- Target bill language context: ${lang.name} (${lang.code}).
+- Return ONLY a valid JSON object: {"items":[{"name":"...","qty":1,"unit":"...","price_missing":false}]}`;
 }
 
 export function stripCodeFences(rawText) {
@@ -157,15 +143,25 @@ export function parseExtractedItems(rawContent, catalog) {
   let parsed;
   try {
     parsed = JSON.parse(cleaned);
-  } catch {
+  } catch (err) {
+    console.error("[VoiceBill] Failed to parse Sarvam 105B JSON:", {
+      error: err.message,
+      rawLength: String(rawContent || "").length,
+      rawPreview: String(rawContent || "").slice(0, 1000),
+    });
     throw new Error("Could not parse structured bill JSON from the AI response.");
   }
 
   if (!parsed || typeof parsed !== "object") {
+    console.error("[VoiceBill] Unexpected Sarvam 105B payload type:", rawContent);
     throw new Error("AI response did not return a valid bill object.");
   }
 
-  const rawItems = Array.isArray(parsed.items) ? parsed.items : [];
+  const rawItems = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray(parsed.items)
+    ? parsed.items
+    : [];
   const items = [];
 
   for (const raw of rawItems) {
@@ -174,6 +170,7 @@ export function parseExtractedItems(rawContent, catalog) {
     if (!rawName) continue;
 
     const matched = findCatalogEntry(rawName, catalog);
+    // Safe qty default: missing, null, non-numeric, or <= 0 all default to 1 (never drop the item).
     const qtyNum = Number(raw.qty);
     const qty = Number.isFinite(qtyNum) && qtyNum > 0 ? roundCurrency(qtyNum) : 1;
 

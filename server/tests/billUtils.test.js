@@ -80,9 +80,9 @@ test("buildSummarySpeech generates natural Telugu, Hindi, and English strings", 
 
 test("parseAndNormalizeBill keeps mixed listed and unlisted items and ignores guessed prices", () => {
   const prompt = buildExtractionSystemPrompt(SAMPLE_CATALOG, "en");
-  assert.match(prompt, /NEVER drop.*ignore an item/i);
-  assert.match(prompt, /Default "unit" to "pcs"/i);
-  assert.match(prompt, /"Maggi"/);
+  assert.match(prompt, /NEVER drop or skip an item/i);
+  assert.match(prompt, /"pcs"/i);
+  assert.match(prompt, /ఉల్లిపాయలు/);
 
   const llmOutput = JSON.stringify({
     transcript: "2 kg rice, 1 packet Maggi, 2 Dairy Milk",
@@ -173,4 +173,62 @@ test("parseAndNormalizeBill matches bilingual catalog names and merges duplicate
   assert.equal(merged.items[0].qty, 3);
   assert.equal(merged.items[0].line_total, 180);
   assert.equal(merged.grand_total, 180);
+});
+
+test("parseAndNormalizeBill handles 14-item Telugu/English vegetable list without quantities", () => {
+  const transcript =
+    "ఉల్లిపాయలు kg, బంగాళదుంపలు, టమోటా, వంకాయ, బెండకాయ, మునక్కాయ, పచ్చిమిర్చి, అల్లం, వెల్లుల్లి, నిమ్మకాయ, carrot, cabbage, పాలకూర, కరివేపాకు.";
+
+  const vegCatalog = [
+    { name: "Onions", unit: "kg", unit_price: 40, aliases: ["ఉల్లిపాయలు", "onion"] },
+    { name: "Potatoes", unit: "kg", unit_price: 30, aliases: ["బంగాళదుంపలు", "potato"] },
+    { name: "Tomatoes", unit: "kg", unit_price: 35, aliases: ["టమాటాలు", "టమోటా", "tomato"] },
+    { name: "Green Chillies", unit: "kg", unit_price: 80, aliases: ["పచ్చిమిర్చి", "green chilli"] },
+    { name: "Ginger", unit: "kg", unit_price: 120, aliases: ["అల్లం", "ginger"] },
+  ];
+
+  // Simulate missing, null, 0, and non-numeric quantities (like Sarvam occasionally emitting strings)
+  const llmOutput = JSON.stringify({
+    items: [
+      { name: "Onions", qty: 1, unit: "kg", price_missing: false },
+      { name: "Potatoes", qty: null, unit: "kg", price_missing: false },
+      { name: "Tomatoes", qty: 0, unit: "kg", price_missing: false },
+      { name: "Brinjal", price_missing: true },
+      { name: "Lady Finger", qty: null, unit: "pcs", price_missing: true },
+      { name: "Drumstick", qty: -2, unit: "pcs", price_missing: true },
+      { name: "Green Chillies", qty: "pachi mirchi", unit: "kg", price_missing: false },
+      { name: "Ginger", unit: "kg", price_missing: false },
+      { name: "Garlic", qty: 1, unit: "pcs", price_missing: true },
+      { name: "Lemon", qty: 1, unit: "pcs", price_missing: true },
+      { name: "Carrot", qty: 1, unit: "pcs", price_missing: true },
+      { name: "Cabbage", qty: 1, unit: "pcs", price_missing: true },
+      { name: "Spinach", qty: 1, unit: "pcs", price_missing: true },
+      { name: "Curry Leaves", qty: 1, unit: "pcs", price_missing: true },
+    ],
+  });
+
+  const bill = parseAndNormalizeBill(llmOutput, transcript, vegCatalog, "te");
+  assert.equal(bill.items.length, 14);
+  for (const item of bill.items) {
+    assert.equal(item.qty, 1, `Expected qty=1 for ${item.name}`);
+  }
+
+  // Catalog items matched with real prices
+  assert.equal(bill.items[0].name, "Onions");
+  assert.equal(bill.items[0].unit_price, 40);
+  assert.equal(bill.items[0].price_missing, false);
+  assert.equal(bill.items[6].name, "Green Chillies");
+  assert.equal(bill.items[6].unit_price, 80);
+
+  // Unlisted items preserved with price_missing: true and unit_price: 0
+  assert.equal(bill.items[3].name, "Brinjal");
+  assert.equal(bill.items[3].unit, "pcs");
+  assert.equal(bill.items[3].unit_price, 0);
+  assert.equal(bill.items[3].line_total, 0);
+  assert.equal(bill.items[3].price_missing, true);
+
+  // 40 + 30 + 35 + 80 + 120 = 305; 9 unlisted items
+  assert.equal(bill.grand_total, 305);
+  assert.match(bill.summary_speech, /305/);
+  assert.match(bill.summary_speech, /9 వస్తువులకు/);
 });

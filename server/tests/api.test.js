@@ -72,9 +72,8 @@ test("POST /api/voice-bill calls Saaras v4, Sarvam 105B (v2), and Bulbul v3 with
     if (String(url) === "https://api.sarvam.ai/v2/chat/completions") {
       assert.equal(init.headers["api-subscription-key"], "secret-test-key");
       const body = JSON.parse(init.body);
-      assert.equal(body.model, "sarvam-105b");
-      assert.equal(body.max_tokens, 8192);
-      assert.equal(body.reasoning_effort, null);
+      assert.equal(body.model, "sarvam-105b-conversations");
+      assert.equal(body.max_tokens, 4096);
       assert.deepEqual(body.response_format, { type: "json_object" });
       return makeJsonResponse({
         choices: [
@@ -280,7 +279,7 @@ test("POST /api/bill-from-transcript runs 105B + Bulbul v3 and validates empty t
     fetchFn: async (url, init) => {
       if (String(url) === "https://api.sarvam.ai/v2/chat/completions") {
         const body = JSON.parse(init.body);
-        assert.equal(body.model, "sarvam-105b");
+        assert.equal(body.model, "sarvam-105b-conversations");
         assert.match(body.messages[1].content, /2 kg rice.*1 packet Maggi/);
         return makeJsonResponse({
           choices: [
@@ -351,8 +350,8 @@ test("POST /api/bill-from-transcript batches 32 Telugu items and handles finish_
       if (String(url) === "https://api.sarvam.ai/v2/chat/completions") {
         llmCalls += 1;
         const body = JSON.parse(init.body);
-        assert.equal(body.max_tokens, 8192);
-        const match = body.messages[1].content.match(/Transcript:\s*"([\s\S]*)"/);
+        assert.equal(body.max_tokens, 4096);
+        const match = body.messages[1].content.match(/List of items to add to bill:\n([\s\S]*)/);
         const names = match[1].split(",").map((s) => s.trim()).filter(Boolean);
         return makeJsonResponse({
           choices: [
@@ -415,5 +414,57 @@ test("POST /api/bill-from-transcript batches 32 Telugu items and handles finish_
     assert.match(err.error, /Retry Bill/);
   } finally {
     await truncatedSrv.close();
+  }
+});
+
+test("POST /api/bill-from-transcript retries with sarvam-105b reasoning_effort=low if first response is empty", async () => {
+  const attempts = [];
+  const srv = await startTestServer({
+    apiKey: "secret-test-key",
+    fetchFn: async (url, init) => {
+      if (String(url) === "https://api.sarvam.ai/v2/chat/completions") {
+        const body = JSON.parse(init.body);
+        attempts.push({ model: body.model, reasoning: body.reasoning_effort ?? null });
+        if (attempts.length === 1) {
+          return makeJsonResponse({
+            choices: [{ finish_reason: "stop", message: { content: '{"items":[]}' } }],
+          });
+        }
+        return makeJsonResponse({
+          choices: [
+            {
+              finish_reason: "stop",
+              message: {
+                content: JSON.stringify({
+                  items: [{ name: "Brinjal", qty: 1, unit: "pcs", price_missing: true }],
+                }),
+              },
+            },
+          ],
+        });
+      }
+      if (String(url) === "https://api.sarvam.ai/text-to-speech") {
+        return makeJsonResponse({ audios: ["UklGRiAAAABXQVZF"] });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    },
+  });
+
+  try {
+    const res = await fetch(`${srv.url}/api/bill-from-transcript`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ transcript: "వంకాయ", language: "te" }),
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.deepEqual(attempts, [
+      { model: "sarvam-105b-conversations", reasoning: null },
+      { model: "sarvam-105b", reasoning: "low" },
+    ]);
+    assert.equal(data.items.length, 1);
+    assert.equal(data.items[0].name, "Brinjal");
+  } finally {
+    await srv.close();
   }
 });
