@@ -87,15 +87,31 @@ export function buildUpiUri({ upiId = "voicebill@upi", grandTotal = 0, storeName
   return `upi://pay?${params.toString()}`;
 }
 
+export function getMonthKey(dateInput = new Date()) {
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return getMonthKey(new Date());
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  return `${y}-${m}`;
+}
+
+export function formatMonthLabel(monthKey) {
+  if (!monthKey || monthKey === "all") return "All Months";
+  const [y, m] = String(monthKey).split("-").map(Number);
+  if (!y || !m) return monthKey;
+  const d = new Date(y, m - 1, 1);
+  return d.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+}
+
 export function buildWhatsAppReceiptText({
   items = [],
   grandTotal = 0,
   storeName = "VoiceBill Kirana",
+  billNumber = "",
 }) {
-  const lines = [
-    `*${storeName}*`,
-    `------------------------`,
-  ];
+  const lines = [`*${storeName || "VoiceBill Kirana"}*`];
+  if (billNumber) lines.push(`Bill #: ${billNumber}`);
+  lines.push(`------------------------`);
 
   for (const item of items) {
     const label = item.display_name || item.name;

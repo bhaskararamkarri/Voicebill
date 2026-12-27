@@ -1,0 +1,286 @@
+import { getMonthKey, roundCurrency } from "./format.js";
+
+const DB_NAME = "voicebill_db";
+const DB_VERSION = 1;
+const BILLS_STORE = "bills";
+const SETTINGS_STORE = "settings";
+
+const SETTINGS_META_KEY = "voicebill-shop-settings-meta";
+const BILL_SEQ_KEY = "voicebill-bill-seq";
+
+export const DEFAULT_SHOP_SETTINGS = {
+  shopName: "VoiceBill Kirana",
+  qrMode: "upi", // "custom" | "upi"
+  upiId: "voicebill@upi",
+  customQrDataUrl: "",
+};
+
+let dbPromise = null;
+
+function openDb() {
+  if (typeof indexedDB === "undefined") {
+    return Promise.reject(new Error("IndexedDB is not supported in this browser."));
+  }
+  if (dbPromise) return dbPromise;
+
+  dbPromise = new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(BILLS_STORE)) {
+        const billStore = db.createObjectStore(BILLS_STORE, { keyPath: "id" });
+        billStore.createIndex("monthKey", "monthKey", { unique: false });
+        billStore.createIndex("createdAt", "createdAt", { unique: false });
+      }
+      if (!db.objectStoreNames.contains(SETTINGS_STORE)) {
+        db.createObjectStore(SETTINGS_STORE, { keyPath: "key" });
+      }
+    };
+
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => {
+      dbPromise = null;
+      reject(request.error || new Error("Failed to open local database."));
+    };
+  });
+
+  return dbPromise;
+}
+
+function runTx(storeName, mode, operation) {
+  return openDb().then(
+    (db) =>
+      new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, mode);
+        const store = tx.objectStore(storeName);
+        let reqResult;
+        try {
+          reqResult = operation(store);
+        } catch (err) {
+          reject(err);
+          return;
+        }
+        tx.oncomplete = () => resolve(reqResult?.result);
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      })
+  );
+}
+
+export function generateBillNumber(date = new Date()) {
+  const monthKey = getMonthKey(date).replace("-", "");
+  let seq = 1;
+  try {
+    const raw = localStorage.getItem(BILL_SEQ_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed?.monthKey === monthKey && Number.isFinite(Number(parsed.seq))) {
+        seq = Number(parsed.seq) + 1;
+      }
+    }
+    localStorage.setItem(BILL_SEQ_KEY, JSON.stringify({ monthKey, seq }));
+  } catch {
+    seq = Math.floor(Math.random() * 900) + 100;
+  }
+  return `VB-${monthKey}-${String(seq).padStart(3, "0")}`;
+}
+
+export function createBillId() {
+  if (typeof crypto !== "undefined" && crypto.randomUUID) {
+    return crypto.randomUUID();
+  }
+  return `bill-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export async function saveBill(record) {
+  const createdAt = record.createdAt || new Date().toISOString();
+  const monthKey = record.monthKey || getMonthKey(createdAt);
+  const cleanRecord = {
+    id: record.id || createBillId(),
+    billNumber: record.billNumber || generateBillNumber(new Date(createdAt)),
+    createdAt,
+    monthKey,
+    items: (Array.isArray(record.items) ? record.items : []).map((it) => ({
+      name: String(it.name || ""),
+      display_name: it.display_name || it.name || "",
+      qty: Number(it.qty) || 1,
+      unit: String(it.unit || "pcs"),
+      unit_price: roundCurrency(it.unit_price),
+      line_total: roundCurrency(it.line_total),
+      price_missing: Boolean(it.price_missing),
+    })),
+    grandTotal: roundCurrency(record.grandTotal),
+    language: record.language || "en",
+    shopName: record.shopName || DEFAULT_SHOP_SETTINGS.shopName,
+  };
+
+  await runTx(BILLS_STORE, "readwrite", (store) => store.put(cleanRecord));
+  return cleanRecord;
+}
+
+export async function getAllBills() {
+  try {
+    const rows = await runTx(BILLS_STORE, "readonly", (store) => store.getAll());
+    if (!Array.isArray(rows)) return [];
+    return rows.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  } catch {
+    return [];
+  }
+}
+
+export async function getBillsByMonth(monthKey) {
+  if (!monthKey || monthKey === "all") return getAllBills();
+  try {
+    const rows = await runTx(BILLS_STORE, "readonly", (store) =>
+      store.index("monthKey").getAll(monthKey)
+    );
+    if (!Array.isArray(rows)) return [];
+    return rows.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  } catch {
+    return [];
+  }
+}
+
+export async function deleteBill(id) {
+  await runTx(BILLS_STORE, "readwrite", (store) => store.delete(id));
+}
+
+export async function getAvailableMonths() {
+  const bills = await getAllBills();
+  const months = new Set(bills.map((b) => b.monthKey).filter(Boolean));
+  return Array.from(months).sort((a, b) => b.localeCompare(a));
+}
+
+export async function loadShopSettings() {
+  let meta = {};
+  try {
+    const raw = localStorage.getItem(SETTINGS_META_KEY);
+    if (raw) meta = JSON.parse(raw) || {};
+  } catch {
+    meta = {};
+  }
+
+  // Backward compat with previous voicebill-upi-id key
+  let legacyUpi = "";
+  try {
+    legacyUpi = localStorage.getItem("voicebill-upi-id") || "";
+  } catch {
+    legacyUpi = "";
+  }
+
+  const base = {
+    shopName: meta.shopName || DEFAULT_SHOP_SETTINGS.shopName,
+    qrMode: meta.qrMode === "custom" ? "custom" : "upi",
+    upiId: meta.upiId || legacyUpi || DEFAULT_SHOP_SETTINGS.upiId,
+    customQrDataUrl: "",
+  };
+
+  try {
+    const stored = await runTx(SETTINGS_STORE, "readonly", (store) =>
+      store.get("shop")
+    );
+    if (stored?.value && typeof stored.value === "object") {
+      return {
+        ...base,
+        ...stored.value,
+      };
+    }
+  } catch {
+    // IndexedDB unavailable; fall back to localStorage metadata
+  }
+
+  return base;
+}
+
+export async function saveShopSettings(settings) {
+  const clean = {
+    shopName: String(settings?.shopName || "").trim() || DEFAULT_SHOP_SETTINGS.shopName,
+    qrMode: settings?.qrMode === "custom" ? "custom" : "upi",
+    upiId: String(settings?.upiId || "").trim() || DEFAULT_SHOP_SETTINGS.upiId,
+    customQrDataUrl: String(settings?.customQrDataUrl || ""),
+  };
+
+  try {
+    localStorage.setItem(
+      SETTINGS_META_KEY,
+      JSON.stringify({
+        shopName: clean.shopName,
+        qrMode: clean.qrMode,
+        upiId: clean.upiId,
+      })
+    );
+    localStorage.setItem("voicebill-upi-id", clean.upiId);
+  } catch {
+    // Ignore storage errors
+  }
+
+  try {
+    await runTx(SETTINGS_STORE, "readwrite", (store) =>
+      store.put({ key: "shop", value: clean })
+    );
+  } catch {
+    // Fallback gracefully
+  }
+
+  return clean;
+}
+
+function escapeCsvCell(value) {
+  const str = String(value ?? "");
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export function exportBillsToCsv(bills, monthKey = "all") {
+  const header = [
+    "Bill Number",
+    "Date",
+    "Time",
+    "Items Count",
+    "Items Summary",
+    "Grand Total (INR)",
+    "Language",
+  ];
+
+  const rows = (Array.isArray(bills) ? bills : []).map((bill) => {
+    const dt = new Date(bill.createdAt);
+    const dateStr = dt.toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+    const timeStr = dt.toLocaleTimeString("en-IN", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    const summary = (bill.items || [])
+      .map((it) => `${it.name} (${it.qty} ${it.unit}) = ${it.line_total}`)
+      .join("; ");
+    return [
+      bill.billNumber,
+      dateStr,
+      timeStr,
+      (bill.items || []).length,
+      summary,
+      roundCurrency(bill.grandTotal).toFixed(2),
+      bill.language || "en",
+    ]
+      .map(escapeCsvCell)
+      .join(",");
+  });
+
+  // Prepend UTF-8 BOM so Excel opens Indic scripts & ₹ cleanly
+  const csv = "\uFEFF" + [header.map(escapeCsvCell).join(","), ...rows].join("\r\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `VoiceBill-Bills-${monthKey || "all"}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

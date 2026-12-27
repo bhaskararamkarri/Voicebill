@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
+import { QRCodeSVG } from "qrcode.react";
 import {
   CheckCircle2,
+  Download,
   Loader2,
   MessageCircle,
   Printer,
@@ -15,18 +17,36 @@ import StatusIsland from "./components/kokonut/StatusIsland.jsx";
 import ReceiptTable from "./components/ReceiptTable.jsx";
 import CatalogDrawer from "./components/CatalogDrawer.jsx";
 import UpiQrModal from "./components/UpiQrModal.jsx";
+import ShopSettingsModal from "./components/ShopSettingsModal.jsx";
+import BillHistoryDrawer from "./components/BillHistoryDrawer.jsx";
+import ShareableReceiptCard from "./components/ShareableReceiptCard.jsx";
 import {
+  DEFAULT_SHOP_SETTINGS,
+  createBillId,
+  deleteBill,
+  generateBillNumber,
+  getAllBills,
+  loadShopSettings,
+  saveBill,
+  saveShopSettings,
+} from "./utils/billStorage.js";
+import {
+  buildUpiUri,
   buildWhatsAppReceiptText,
   computeBillTotals,
   createBase64AudioUrl,
   formatINR,
   loadCustomCatalog,
   loadDailySales,
-  loadUpiId,
   recordCompletedSale,
   saveCustomCatalog,
-  saveUpiId,
 } from "./utils/format.js";
+import {
+  downloadBlob,
+  getReceiptFilename,
+  renderReceiptToPngBlob,
+  shareReceiptImage,
+} from "./utils/receiptImage.js";
 
 const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
 
@@ -48,8 +68,22 @@ export default function App() {
   const [baseCatalog, setBaseCatalog] = useState([]);
   const [customCatalog, setCustomCatalog] = useState(loadCustomCatalog);
   const [dailySales, setDailySales] = useState(loadDailySales);
-  const [upiId, setUpiId] = useState(loadUpiId);
+
+  // Zero-database Shop Settings & IndexedDB Bill History
+  const [shopSettings, setShopSettings] = useState(DEFAULT_SHOP_SETTINGS);
+  const [savedBills, setSavedBills] = useState([]);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [upiModalOpen, setUpiModalOpen] = useState(false);
+  const [toast, setToast] = useState(null);
+  const [isExportingImage, setIsExportingImage] = useState(false);
+
+  // Active bill metadata (deduplicated across Share/Print/Complete)
+  const [activeBillMeta, setActiveBillMeta] = useState(() => ({
+    id: "",
+    billNumber: "",
+    createdAt: "",
+  }));
 
   const [items, setItems] = useState([]);
   const [transcript, setTranscript] = useState("");
@@ -74,6 +108,8 @@ export default function App() {
   const [cachedAudio, setCachedAudio] = useState(null);
   const audioRef = useRef(null);
   const audioUrlRef = useRef(null);
+  const shareCardRef = useRef(null);
+  const toastTimerRef = useRef(null);
 
   // Sequential chunk transcription queue for unlimited recording duration
   const chunkQueueRef = useRef([]);
@@ -100,7 +136,7 @@ export default function App() {
     try {
       localStorage.setItem("voicebill-theme", theme);
     } catch {
-      // Ignore storage failures in private mode
+      // Ignore storage failures
     }
   }, [theme]);
 
@@ -111,12 +147,22 @@ export default function App() {
         if (data?.items) setBaseCatalog(data.items);
       })
       .catch(() => {
-        // Non-blocking; catalog drawer simply stays empty until backend is up
+        // Non-blocking
       });
+
+    loadShopSettings().then(setShopSettings);
+    getAllBills().then(setSavedBills);
 
     return () => {
       if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
+      clearTimeout(toastTimerRef.current);
     };
+  }, []);
+
+  const showToast = useCallback((message) => {
+    setToast(message);
+    clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 3800);
   }, []);
 
   // Merge base catalog.json with scanned custom items (custom overrides matching names)
@@ -150,16 +196,15 @@ export default function App() {
     setRecordingState(next);
   }, []);
 
-  const handleChangeUpiId = (nextId) => {
-    setUpiId(nextId);
-    saveUpiId(nextId);
+  const handleSaveSettings = async (nextSettings) => {
+    const saved = await saveShopSettings(nextSettings);
+    setShopSettings(saved);
+    showToast("Shop & QR settings saved!");
   };
 
   const handleLanguageChange = (nextLang) => {
     setLanguage(nextLang);
-    if (nextLang === "en") {
-      setShowTranslation(false);
-    } else if (translatedNames.lang !== nextLang) {
+    if (nextLang === "en" || translatedNames.lang !== nextLang) {
       setShowTranslation(false);
     }
   };
@@ -177,6 +222,37 @@ export default function App() {
   }, [items, showTranslation, translatedNames, language]);
 
   const currentSignature = `${grandTotal}|${language}|${missingPriceCount}`;
+
+  // Ensure active bill has a stable ID & Bill # so Share/Print/Complete never duplicate it
+  const ensureActiveBillMeta = () => {
+    if (activeBillMeta.id && activeBillMeta.billNumber) return activeBillMeta;
+    const now = new Date();
+    const meta = {
+      id: createBillId(),
+      billNumber: generateBillNumber(now),
+      createdAt: now.toISOString(),
+    };
+    setActiveBillMeta(meta);
+    return meta;
+  };
+
+  const persistCurrentBillToHistory = async () => {
+    if (computedItems.length === 0) return null;
+    const meta = ensureActiveBillMeta();
+    try {
+      const saved = await saveBill({
+        ...meta,
+        items: computedItems,
+        grandTotal,
+        language,
+        shopName: shopSettings.shopName,
+      });
+      setSavedBills(await getAllBills());
+      return saved;
+    } catch {
+      return null;
+    }
+  };
 
   const playBase64Audio = async (base64, mime = "audio/wav") => {
     if (!base64) return;
@@ -246,6 +322,15 @@ export default function App() {
       setTranscript(data.transcript || combinedTranscript);
       setDetectedLanguage(data.detected_language || detectedLangRef.current || null);
       setItems(totals.items);
+
+      if (totals.items.length > 0 && !activeBillMeta.id) {
+        const now = new Date();
+        setActiveBillMeta({
+          id: createBillId(),
+          billNumber: generateBillNumber(now),
+          createdAt: now.toISOString(),
+        });
+      }
 
       if (totals.items.length === 0) {
         setLastBillFailed(true);
@@ -476,14 +561,71 @@ export default function App() {
     }
   };
 
-  const handleSendWhatsApp = () => {
+  const handleShareWhatsAppImage = async () => {
     if (computedItems.length === 0) return;
-    const text = buildWhatsAppReceiptText({
-      items: computedItems,
-      grandTotal,
-    });
-    const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
-    window.open(url, "_blank", "noopener,noreferrer");
+    setIsExportingImage(true);
+    try {
+      const meta = ensureActiveBillMeta();
+      await persistCurrentBillToHistory();
+      // Wait one frame so React flushes billNumber into off-screen card
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+
+      const blob = await renderReceiptToPngBlob(shareCardRef.current);
+      const filename = getReceiptFilename(meta.billNumber);
+      const whatsappText = buildWhatsAppReceiptText({
+        items: computedItems,
+        grandTotal,
+        storeName: shopSettings.shopName,
+        billNumber: meta.billNumber,
+      });
+
+      const result = await shareReceiptImage({
+        blob,
+        filename,
+        grandTotal,
+        shopName: shopSettings.shopName,
+        whatsappText,
+      });
+
+      if (result.mode === "fallback") {
+        showToast(
+          result.copied
+            ? "Receipt image saved & copied — paste (Ctrl+V) in WhatsApp!"
+            : "Receipt image saved — attach it in WhatsApp!"
+        );
+      } else if (result.mode === "shared") {
+        showToast("Receipt image shared!");
+      }
+    } catch (err) {
+      showToast(err.message || "Could not generate receipt image.");
+    } finally {
+      setIsExportingImage(false);
+    }
+  };
+
+  const handleDownloadReceiptImage = async () => {
+    if (computedItems.length === 0) return;
+    setIsExportingImage(true);
+    try {
+      const meta = ensureActiveBillMeta();
+      await persistCurrentBillToHistory();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+
+      const blob = await renderReceiptToPngBlob(shareCardRef.current);
+      const filename = getReceiptFilename(meta.billNumber);
+      downloadBlob(blob, filename);
+      showToast(`Saved ${filename}`);
+    } catch (err) {
+      showToast(err.message || "Could not download receipt image.");
+    } finally {
+      setIsExportingImage(false);
+    }
+  };
+
+  const handlePrintBill = async () => {
+    if (computedItems.length === 0) return;
+    await persistCurrentBillToHistory();
+    window.print();
   };
 
   const handleUpdateQty = (idx, nextQty) => {
@@ -511,6 +653,14 @@ export default function App() {
   };
 
   const handleQuickAdd = (catalogItem) => {
+    if (!activeBillMeta.id) {
+      const now = new Date();
+      setActiveBillMeta({
+        id: createBillId(),
+        billNumber: generateBillNumber(now),
+        createdAt: now.toISOString(),
+      });
+    }
     setItems((prev) => {
       const existingIdx = prev.findIndex(
         (row) => row.name.toLowerCase() === catalogItem.name.toLowerCase()
@@ -566,9 +716,19 @@ export default function App() {
     });
   };
 
-  const handleCompleteAndNewBill = () => {
-    if (computedItems.length > 0 && grandTotal > 0) {
-      setDailySales(recordCompletedSale(grandTotal));
+  const handleDeleteSavedBill = async (id) => {
+    await deleteBill(id);
+    setSavedBills(await getAllBills());
+    showToast("Bill deleted from history.");
+  };
+
+  const handleCompleteAndNewBill = async () => {
+    if (computedItems.length > 0) {
+      await persistCurrentBillToHistory();
+      if (grandTotal > 0) {
+        setDailySales(recordCompletedSale(grandTotal));
+      }
+      showToast("Bill saved to history!");
     }
     resetChunkSession();
     if (audioRef.current) {
@@ -576,6 +736,7 @@ export default function App() {
       audioRef.current = null;
     }
     setItems([]);
+    setActiveBillMeta({ id: "", billNumber: "", createdAt: "" });
     setTranscript("");
     setDetectedLanguage(null);
     setCachedAudio(null);
@@ -594,13 +755,25 @@ export default function App() {
     !recordingState.isRecording &&
     (lastBillFailed || computedItems.length === 0);
 
+  const useCustomQr =
+    shopSettings.qrMode === "custom" && Boolean(shopSettings.customQrDataUrl);
+  const printUpiUri = buildUpiUri({
+    upiId: shopSettings.upiId,
+    grandTotal,
+    storeName: shopSettings.shopName,
+  });
+
   return (
     <div className="ambient-dots min-h-screen bg-paper pb-12 transition-colors duration-200 dark:bg-zinc-950">
       <Header
+        shopName={shopSettings.shopName}
         language={language}
         onLanguageChange={handleLanguageChange}
         theme={theme}
         onToggleTheme={handleToggleTheme}
+        historyCount={savedBills.length}
+        onOpenHistory={() => setHistoryOpen(true)}
+        onOpenSettings={() => setSettingsOpen(true)}
       />
 
       <main className="mx-auto max-w-2xl px-4 sm:px-5">
@@ -647,6 +820,8 @@ export default function App() {
         <section className="print-receipt overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-card transition-colors duration-200 dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-card-dark">
           <ReceiptTable
             items={computedItems}
+            shopName={shopSettings.shopName}
+            billNumber={activeBillMeta.billNumber}
             language={language}
             showTranslation={showTranslation}
             isTranslating={isTranslating}
@@ -686,6 +861,32 @@ export default function App() {
               </motion.p>
             </div>
 
+            {/* Print-only Payment QR Block */}
+            {computedItems.length > 0 && grandTotal > 0 && (
+              <div className="print-only mt-4 hidden text-center">
+                <div className="inline-flex flex-col items-center rounded-xl border border-zinc-300 p-3">
+                  <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider">
+                    Scan to Pay
+                  </p>
+                  {useCustomQr ? (
+                    <img
+                      src={shopSettings.customQrDataUrl}
+                      alt="Shop Payment QR"
+                      className="h-32 w-32 object-contain"
+                    />
+                  ) : (
+                    <QRCodeSVG value={printUpiUri} size={120} level="M" />
+                  )}
+                  <p className="mt-1.5 text-[11px] font-semibold">
+                    {useCustomQr ? shopSettings.shopName : shopSettings.upiId}
+                  </p>
+                </div>
+                <p className="mt-2 text-[10px] text-zinc-500">
+                  Thank you for shopping! • Powered by VoiceBill
+                </p>
+              </div>
+            )}
+
             {/* Primary Row: Replay Voice Total + Complete & New Bill */}
             <div className="no-print mt-4 grid grid-cols-2 gap-2">
               <motion.button
@@ -715,8 +916,8 @@ export default function App() {
               </motion.button>
             </div>
 
-            {/* Secondary Row: Show UPI QR + Send on WhatsApp + Print Bill */}
-            <div className="no-print mt-2 grid grid-cols-3 gap-2">
+            {/* Secondary Row: Show QR + Share on WhatsApp + Download Image + Print */}
+            <div className="no-print mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.97 }}
@@ -725,32 +926,40 @@ export default function App() {
                 className="flex items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-xs font-semibold text-zinc-700 transition-colors hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-45 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
               >
                 <QrCode className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
-                <span className="sm:hidden">UPI QR</span>
-                <span className="hidden sm:inline">Show UPI QR</span>
+                <span>Show QR</span>
               </motion.button>
 
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.97 }}
-                disabled={computedItems.length === 0}
-                onClick={handleSendWhatsApp}
+                disabled={computedItems.length === 0 || isExportingImage}
+                onClick={handleShareWhatsAppImage}
                 className="flex items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-xs font-semibold text-zinc-700 transition-colors hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-45 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-emerald-500/40 dark:hover:bg-emerald-950/40"
               >
                 <MessageCircle className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span className="sm:hidden">WhatsApp</span>
-                <span className="hidden sm:inline">Send on WhatsApp</span>
+                <span>WhatsApp</span>
+              </motion.button>
+
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                disabled={computedItems.length === 0 || isExportingImage}
+                onClick={handleDownloadReceiptImage}
+                className="flex items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-xs font-semibold text-zinc-700 transition-colors hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-45 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Save PNG</span>
               </motion.button>
 
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.97 }}
                 disabled={computedItems.length === 0}
-                onClick={() => window.print()}
+                onClick={handlePrintBill}
                 className="flex items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-xs font-semibold text-zinc-700 transition-colors hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-45 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
               >
                 <Printer className="h-3.5 w-3.5" />
-                <span className="sm:hidden">Print</span>
-                <span className="hidden sm:inline">Print Bill</span>
+                <span>Print</span>
               </motion.button>
             </div>
           </div>
@@ -767,13 +976,63 @@ export default function App() {
         />
       </main>
 
+      {/* Off-screen always-light thermal receipt card for html-to-image PNG capture */}
+      <div
+        aria-hidden="true"
+        className="no-print pointer-events-none fixed -left-[9999px] top-0"
+      >
+        <ShareableReceiptCard
+          ref={shareCardRef}
+          shopName={shopSettings.shopName}
+          billNumber={activeBillMeta.billNumber}
+          createdAt={activeBillMeta.createdAt || new Date().toISOString()}
+          items={computedItems}
+          grandTotal={grandTotal}
+          qrMode={shopSettings.qrMode}
+          upiId={shopSettings.upiId}
+          customQrDataUrl={shopSettings.customQrDataUrl}
+        />
+      </div>
+
+      {/* Modals & Drawers */}
       <UpiQrModal
         open={upiModalOpen}
         onClose={() => setUpiModalOpen(false)}
         grandTotal={grandTotal}
-        upiId={upiId}
-        onChangeUpiId={handleChangeUpiId}
+        shopSettings={shopSettings}
+        onOpenSettings={() => setSettingsOpen(true)}
       />
+
+      <ShopSettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        settings={shopSettings}
+        onSave={handleSaveSettings}
+      />
+
+      <BillHistoryDrawer
+        open={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        bills={savedBills}
+        shopSettings={shopSettings}
+        onDeleteBill={handleDeleteSavedBill}
+        onToast={showToast}
+      />
+
+      {/* Toast Notification */}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            role="status"
+            initial={{ opacity: 0, y: 20, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.96 }}
+            className="no-print fixed bottom-5 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-full bg-zinc-900 px-4 py-2 text-xs font-semibold text-white shadow-xl dark:bg-emerald-600"
+          >
+            {toast}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
