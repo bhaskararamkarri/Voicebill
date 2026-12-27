@@ -32,7 +32,14 @@ export function loadCatalog(catalogPath = DEFAULT_CATALOG_PATH) {
 }
 
 const ALLOWED_AUDIO_PREFIXES = ["audio/", "video/webm", "video/mp4", "application/octet-stream"];
-const ALLOWED_DOC_MIMES = ["image/jpeg", "image/jpg", "image/png", "image/webp", "application/pdf"];
+const ALLOWED_DOC_MIMES = [
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/tiff",
+  "image/x-tiff",
+  "application/pdf",
+];
 
 function parseCustomCatalogInput(input) {
   if (!input) return [];
@@ -54,6 +61,7 @@ export function createApp({
   fetchFn = fetch,
   allowedOrigin = process.env.FRONTEND_URL || process.env.CLIENT_ORIGIN || "*",
   docPollIntervalMs,
+  docMaxPollMs,
 } = {}) {
   const app = express();
 
@@ -92,10 +100,10 @@ export function createApp({
     fileFilter: (_req, file, cb) => {
       const mime = String(file.mimetype || "").toLowerCase().split(";")[0].trim();
       if (!ALLOWED_DOC_MIMES.includes(mime)) {
-        cb(new SarvamApiError("Unsupported document type", {
+        cb(new SarvamApiError(`Unsupported file format: ${mime}`, {
           stage: "validation",
           status: 400,
-          userMessage: "Please upload a JPG, PNG, WebP image or PDF of your price list.",
+          userMessage: "Unsupported file format. Please upload a JPG, PNG, TIFF image or PDF.",
         }));
         return;
       }
@@ -387,6 +395,7 @@ export function createApp({
         language: language.key,
         apiKey: resolvedKey,
         pollIntervalMs: docPollIntervalMs,
+        maxPollMs: docMaxPollMs,
         fetchFn,
       });
 
@@ -400,10 +409,11 @@ export function createApp({
       try {
         scannedItems = parseScannedCatalogItems(rawCatalogContent);
       } catch (parseErr) {
+        console.error("[VoiceBill][105b] Catalog JSON parse failed:", rawCatalogContent.slice(0, 600));
         throw new SarvamApiError(parseErr.message, {
-          stage: "llm",
+          stage: "105b",
           status: 502,
-          userMessage: "Could not extract structured prices from that image. Please try a clearer photo.",
+          userMessage: "Sarvam 105B could not parse structured prices from the scanned text. Please try a clearer photo.",
         });
       }
 

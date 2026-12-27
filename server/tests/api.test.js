@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import AdmZip from "adm-zip";
 import { createApp, loadCatalog } from "../src/index.js";
 
 async function startTestServer(options) {
@@ -526,24 +527,50 @@ test("POST /api/translate-bill calls Mayura v1 and falls back gracefully on erro
   }
 });
 
-test("POST /api/scan-catalog runs Document AI async parse -> poll -> results -> 105B", async () => {
+test("POST /api/scan-catalog runs Document AI parse -> status -> download-url -> unzip .md -> 105B", async () => {
+  const zip = new AdmZip();
+  zip.addFile(
+    "rate-card/rate-card.md",
+    Buffer.from("| Item | Unit | Rate |\n| --- | --- | --- |\n| Maggi Noodles | packet | 14 |\n| Jaggery | kg | 65 |", "utf8")
+  );
+  zip.addFile("manifest.json", Buffer.from('{"pages":1}', "utf8"));
+  const zipBuffer = zip.toBuffer();
+
   const calls = [];
   const srv = await startTestServer({
     apiKey: "secret-test-key",
     docPollIntervalMs: 0,
-    fetchFn: async (url) => {
+    fetchFn: async (url, init = {}) => {
       const u = String(url);
       calls.push(u);
       if (u.endsWith("/doc-ai/v1/job/parse")) {
+        assert.equal(init.headers["api-subscription-key"], "secret-test-key");
+        assert.equal(init.body.get("output_format"), "md");
+        assert.equal(init.body.get("language"), "te-IN");
         return makeJsonResponse({ job_id: "job_123", status: "pending" });
       }
       if (u.endsWith("/doc-ai/v1/job/job_123/status")) {
         return makeJsonResponse({ status: "completed" });
       }
-      if (u.includes("/doc-ai/v1/job/job_123/results")) {
-        return makeJsonResponse({ markdown: "Maggi Noodles packet - Rs 14\nJaggery kg - 65" });
+      if (u.endsWith("/doc-ai/v1/job/job_123/download-url")) {
+        return makeJsonResponse({
+          method: "GET",
+          url: "https://storage.example.com/output.zip?sig=abc",
+          headers: {},
+        });
+      }
+      if (u === "https://storage.example.com/output.zip?sig=abc") {
+        // Must NOT forward api-subscription-key to presigned download URL
+        assert.equal(init.headers?.["api-subscription-key"], undefined);
+        return new Response(zipBuffer, {
+          status: 200,
+          headers: { "Content-Type": "application/zip" },
+        });
       }
       if (u.endsWith("/v2/chat/completions")) {
+        const body = JSON.parse(init.body);
+        assert.equal(body.max_tokens, 2048);
+        assert.match(body.messages[1].content, /Maggi Noodles/);
         return makeJsonResponse({
           choices: [
             {
@@ -566,7 +593,7 @@ test("POST /api/scan-catalog runs Document AI async parse -> poll -> results -> 
   try {
     const form = new FormData();
     form.append("image", new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: "image/jpeg" }), "rate.jpg");
-    form.append("language", "en");
+    form.append("language", "te");
 
     const res = await fetch(`${srv.url}/api/scan-catalog`, { method: "POST", body: form });
     assert.equal(res.status, 200);
@@ -575,9 +602,59 @@ test("POST /api/scan-catalog runs Document AI async parse -> poll -> results -> 
     assert.equal(data.items[0].name, "Maggi Noodles");
     assert.equal(data.items[0].unit_price, 14);
     assert.equal(data.items[1].name, "Jaggery");
-    assert.equal(calls.length, 4);
+    assert.equal(calls.length, 5);
   } finally {
     await srv.close();
+  }
+});
+
+test("POST /api/scan-catalog reports unsupported format, failed job, and timeout clearly", async () => {
+  const webpSrv = await startTestServer({ apiKey: "secret-test-key" });
+  try {
+    const form = new FormData();
+    form.append("image", new Blob([new Uint8Array([1, 2, 3])], { type: "image/webp" }), "rate.webp");
+    const res = await fetch(`${webpSrv.url}/api/scan-catalog`, { method: "POST", body: form });
+    assert.equal(res.status, 400);
+    const err = await res.json();
+    assert.match(err.error, /Unsupported file format/i);
+  } finally {
+    await webpSrv.close();
+  }
+
+  const failedSrv = await startTestServer({
+    apiKey: "secret-test-key",
+    docPollIntervalMs: 0,
+    fetchFn: async (url) => {
+      if (String(url).endsWith("/parse")) return makeJsonResponse({ job_id: "job_fail", status: "pending" });
+      return makeJsonResponse({ status: "failed", error: "Blurry scan" });
+    },
+  });
+  try {
+    const form = new FormData();
+    form.append("image", new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: "image/jpeg" }), "bad.jpg");
+    const res = await fetch(`${failedSrv.url}/api/scan-catalog`, { method: "POST", body: form });
+    assert.equal(res.status, 422);
+    const err = await res.json();
+    assert.match(err.error, /Document AI job failed: Blurry scan/);
+  } finally {
+    await failedSrv.close();
+  }
+
+  const timeoutSrv = await startTestServer({
+    apiKey: "secret-test-key",
+    docPollIntervalMs: 0,
+    docMaxPollMs: -1,
+    fetchFn: async () => makeJsonResponse({ job_id: "job_slow", status: "running" }),
+  });
+  try {
+    const form = new FormData();
+    form.append("image", new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: "image/jpeg" }), "slow.jpg");
+    const res = await fetch(`${timeoutSrv.url}/api/scan-catalog`, { method: "POST", body: form });
+    assert.equal(res.status, 504);
+    const err = await res.json();
+    assert.match(err.error, /Timed out waiting for Document AI/);
+  } finally {
+    await timeoutSrv.close();
   }
 });
 

@@ -1,3 +1,4 @@
+import AdmZip from "adm-zip";
 import {
   buildExtractionSystemPrompt,
   parseExtractedItems,
@@ -8,8 +9,8 @@ import {
 const SARVAM_BASE_URL = "https://api.sarvam.ai";
 const DEFAULT_TIMEOUT_MS = 30000;
 const LLM_TIMEOUT_MS = 60000;
-const DOC_AI_MAX_POLL_MS = 45000;
-const DOC_AI_POLL_INTERVAL_MS = 1500;
+const DOC_AI_MAX_POLL_MS = 60000;
+const DOC_AI_POLL_INTERVAL_MS = 2000;
 
 export class SarvamApiError extends Error {
   constructor(message, { stage, status = 502, userMessage } = {}) {
@@ -102,6 +103,7 @@ async function callSarvam(url, options, { stage, stageLabel, fetchFn = fetch }) 
 
   if (!response.ok) {
     const detail = await readErrorBody(response);
+    console.error(`[VoiceBill][${stage}] HTTP ${response.status}:`, detail.slice(0, 800));
     throw new SarvamApiError(`Sarvam ${stage} HTTP ${response.status}: ${detail}`, {
       stage,
       status: response.status >= 400 && response.status < 500 ? response.status : 502,
@@ -470,7 +472,8 @@ function getDocExtension(mimetype, originalname) {
     "image/jpeg": "jpg",
     "image/jpg": "jpg",
     "image/png": "png",
-    "image/webp": "png",
+    "image/tiff": "tiff",
+    "image/x-tiff": "tiff",
     "application/pdf": "pdf",
   };
   if (map[cleanMime]) return map[cleanMime];
@@ -478,6 +481,76 @@ function getDocExtension(mimetype, originalname) {
     return originalname.split(".").pop().toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
   }
   return "jpg";
+}
+
+function getSafeDocFilename(originalname, ext) {
+  const base = String(originalname || "rate-card")
+    .replace(/\.[^/.]+$/, "")
+    .replace(/[^a-zA-Z0-9_-]/g, "_")
+    .slice(0, 48);
+  return `${base || "rate-card"}.${ext}`;
+}
+
+function extractTextFromZipBuffer(zipBuffer) {
+  let zip;
+  try {
+    zip = new AdmZip(zipBuffer);
+  } catch (err) {
+    console.error("[VoiceBill][doc_ai:unzip] Failed to open ZIP:", err?.message || err);
+    throw new SarvamApiError(`Failed to unzip Document AI output: ${err?.message || err}`, {
+      stage: "doc_ai:unzip",
+      status: 502,
+      userMessage: "Could not read the ZIP archive returned by Document AI.",
+    });
+  }
+
+  const entries = zip
+    .getEntries()
+    .filter((entry) => !entry.isDirectory && !entry.entryName.startsWith("__MACOSX/"));
+
+  const entryNames = entries.map((e) => e.entryName);
+  const mdEntries = entries.filter((e) => e.entryName.toLowerCase().endsWith(".md"));
+
+  if (mdEntries.length > 0) {
+    const mdText = mdEntries
+      .map((entry) => entry.getData().toString("utf8").trim())
+      .filter(Boolean)
+      .join("\n\n")
+      .trim();
+    if (mdText) return mdText;
+  }
+
+  // Fallback: inspect non-manifest/non-metadata JSON files if no .md was present
+  const jsonEntries = entries.filter((e) => {
+    const lower = e.entryName.toLowerCase();
+    return (
+      lower.endsWith(".json") &&
+      !lower.endsWith("manifest.json") &&
+      !lower.includes("/metadata/")
+    );
+  });
+
+  if (jsonEntries.length > 0) {
+    const jsonText = jsonEntries
+      .map((entry) => {
+        try {
+          return extractTextFromDocResults(JSON.parse(entry.getData().toString("utf8")));
+        } catch {
+          return "";
+        }
+      })
+      .filter(Boolean)
+      .join("\n\n")
+      .trim();
+    if (jsonText) return jsonText;
+  }
+
+  console.error("[VoiceBill][doc_ai:unzip] No readable text in ZIP entries:", entryNames);
+  throw new SarvamApiError(`No readable .md or .json text in ZIP (${entryNames.join(", ")})`, {
+    stage: "doc_ai:unzip",
+    status: 422,
+    userMessage: "No readable text found in that photo. Please upload a clearer JPG, PNG, or PDF price list.",
+  });
 }
 
 function extractTextFromDocResults(payload) {
@@ -533,10 +606,11 @@ function extractTextFromDocResults(payload) {
 
 /**
  * Call 5: Sarvam Document AI / Sarvam Vision (Async Parse Job)
- * Verified endpoints:
- *   1. POST /doc-ai/v1/job/parse
- *   2. GET  /doc-ai/v1/job/{job_id}/status
- *   3. GET  /doc-ai/v1/job/{job_id}/results
+ * Verified official flow (https://docs.sarvam.ai/doc-ai/getting-started/quickstart-api.md):
+ *   1. POST /doc-ai/v1/job/parse          -> { job_id, status }
+ *   2. GET  /doc-ai/v1/job/{job_id}/status -> poll every 2s (max 60s)
+ *   3. GET  /doc-ai/v1/job/{job_id}/download-url -> { method, url, headers }
+ *   4. Download ZIP buffer (no auth header) & unzip .md content in memory
  */
 export async function parseDocumentImage({
   buffer,
@@ -549,15 +623,17 @@ export async function parseDocumentImage({
   maxPollMs = DOC_AI_MAX_POLL_MS,
   fetchFn = fetch,
 }) {
-  const cleanMime = String(mimetype || "image/jpeg").split(";")[0].trim() || "image/jpeg";
+  const cleanMime = String(mimetype || "image/jpeg").split(";")[0].trim().toLowerCase() || "image/jpeg";
   const ext = getDocExtension(cleanMime, originalname);
+  const safeFilename = getSafeDocFilename(originalname, ext);
   const lang = resolveLanguage(language);
 
   const formData = new FormData();
-  formData.append("file", new Blob([buffer], { type: cleanMime }), `rate-card.${ext}`);
+  formData.append("file", new Blob([buffer], { type: cleanMime }), safeFilename);
   formData.append("language", lang.code);
   formData.append("output_format", "md");
 
+  // Step 1: Submit Parse job
   const startData = await callSarvam(
     `${baseUrl}/doc-ai/v1/job/parse`,
     {
@@ -568,36 +644,35 @@ export async function parseDocumentImage({
       body: formData,
     },
     {
-      stage: "doc_ai",
-      stageLabel: "price list scanning (Sarvam Vision)",
+      stage: "doc_ai:parse",
+      stageLabel: "Document AI job submission (Sarvam Vision)",
       fetchFn,
     }
   );
 
-  // Some deployments might return inline parsed content directly.
-  const inlineText = extractTextFromDocResults(startData);
-  if (inlineText && !startData?.job_id) {
-    return inlineText;
-  }
-
   const jobId = startData?.job_id;
   if (!jobId) {
+    console.error("[VoiceBill][doc_ai:parse] Missing job_id in response:", startData);
     throw new SarvamApiError("No job_id returned by Document AI", {
-      stage: "doc_ai",
+      stage: "doc_ai:parse",
       status: 502,
-      userMessage: "Could not start scanning the price list image. Please try another photo.",
+      userMessage: "Document AI did not return a job ID. Please try again with a JPG, PNG, or PDF.",
     });
   }
 
+  // Step 2: Poll until terminal state (every 2s, up to 60s)
+  const TERMINAL = new Set(["completed", "partially_completed", "failed", "rejected"]);
   const deadline = Date.now() + maxPollMs;
   let status = String(startData?.status || "pending").toLowerCase();
+  let lastStatusData = startData;
 
-  while (!["completed", "partially_completed", "failed", "rejected"].includes(status)) {
+  while (!TERMINAL.has(status)) {
     if (Date.now() >= deadline) {
-      throw new SarvamApiError("Document AI polling timed out", {
-        stage: "doc_ai",
+      console.error(`[VoiceBill][doc_ai:status] Timed out after ${maxPollMs}ms for job ${jobId} (last status: ${status})`);
+      throw new SarvamApiError(`Timed out waiting for Document AI (job ${jobId}, last status: ${status})`, {
+        stage: "doc_ai:status",
         status: 504,
-        userMessage: "Scanning the photo took too long. Please try a clearer, smaller image.",
+        userMessage: "Timed out waiting for Document AI. Please try a clearer, smaller image.",
       });
     }
     if (pollIntervalMs > 0) {
@@ -613,24 +688,33 @@ export async function parseDocumentImage({
         },
       },
       {
-        stage: "doc_ai",
-        stageLabel: "price list scan status (Sarvam Vision)",
+        stage: "doc_ai:status",
+        stageLabel: "Document AI status check",
         fetchFn,
       }
     );
+    lastStatusData = statusData;
     status = String(statusData?.status || statusData?.state || "").toLowerCase();
   }
 
   if (status === "failed" || status === "rejected") {
-    throw new SarvamApiError(`Document AI job ${status}`, {
-      stage: "doc_ai",
+    const reason =
+      lastStatusData?.error?.message ||
+      lastStatusData?.error ||
+      lastStatusData?.message ||
+      lastStatusData?.detail ||
+      `status ${status}`;
+    console.error(`[VoiceBill][doc_ai:status] Job ${jobId} ended with ${status}:`, lastStatusData);
+    throw new SarvamApiError(`Document AI job ${status}: ${reason}`, {
+      stage: "doc_ai:status",
       status: 422,
-      userMessage: "Sarvam Vision could not read that image. Try a brighter, clearer photo of the price list.",
+      userMessage: `Document AI job ${status}: ${typeof reason === "string" ? reason : JSON.stringify(reason).slice(0, 180)}`,
     });
   }
 
-  const resultsData = await callSarvam(
-    `${baseUrl}/doc-ai/v1/job/${encodeURIComponent(jobId)}/results?format=md`,
+  // Step 3: Fetch presigned download URL
+  const dlInfo = await callSarvam(
+    `${baseUrl}/doc-ai/v1/job/${encodeURIComponent(jobId)}/download-url`,
     {
       method: "GET",
       headers: {
@@ -638,26 +722,55 @@ export async function parseDocumentImage({
       },
     },
     {
-      stage: "doc_ai",
-      stageLabel: "price list scan results (Sarvam Vision)",
+      stage: "doc_ai:download-url",
+      stageLabel: "Document AI download URL fetch",
       fetchFn,
     }
   );
 
-  const extractedText = extractTextFromDocResults(resultsData);
-  if (!extractedText) {
-    throw new SarvamApiError("Empty text returned by Document AI", {
-      stage: "doc_ai",
-      status: 422,
-      userMessage: "No readable text found in that photo. Please upload a clearer rate card image.",
+  const downloadUrl = dlInfo?.url;
+  if (!downloadUrl) {
+    console.error(`[VoiceBill][doc_ai:download-url] Missing url for job ${jobId}:`, dlInfo);
+    throw new SarvamApiError("No download URL returned by Document AI", {
+      stage: "doc_ai:download-url",
+      status: 502,
+      userMessage: "Document AI completed but did not return a download URL.",
     });
   }
 
-  return extractedText;
+  // Step 4: Download ZIP buffer (no api-subscription-key sent to presigned URL)
+  let zipResponse;
+  try {
+    zipResponse = await fetchFn(downloadUrl, {
+      method: dlInfo?.method || "GET",
+      headers: dlInfo?.headers && typeof dlInfo.headers === "object" ? dlInfo.headers : undefined,
+      signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
+    });
+  } catch (err) {
+    console.error(`[VoiceBill][doc_ai:download] Network error downloading ZIP for job ${jobId}:`, err?.message || err);
+    throw new SarvamApiError(`Failed to download Document AI ZIP: ${err?.message || err}`, {
+      stage: "doc_ai:download",
+      status: 502,
+      userMessage: "Failed to download the scanned result archive from Document AI.",
+    });
+  }
+
+  if (!zipResponse.ok) {
+    const detail = await readErrorBody(zipResponse);
+    console.error(`[VoiceBill][doc_ai:download] HTTP ${zipResponse.status} for job ${jobId}:`, detail.slice(0, 500));
+    throw new SarvamApiError(`Document AI ZIP download HTTP ${zipResponse.status}: ${detail}`, {
+      stage: "doc_ai:download",
+      status: 502,
+      userMessage: `Failed to download scanned results (HTTP ${zipResponse.status}).`,
+    });
+  }
+
+  const zipBuffer = Buffer.from(await zipResponse.arrayBuffer());
+  return extractTextFromZipBuffer(zipBuffer);
 }
 
 /**
- * Parses OCR text from Sarvam Vision into structured store catalog entries via Sarvam 105B.
+ * Parses OCR Markdown text from Sarvam Vision into structured store catalog entries via Sarvam 105B.
  */
 export async function extractCatalogFromText({
   text,
@@ -665,13 +778,13 @@ export async function extractCatalogFromText({
   model = process.env.SARVAM_LLM_MODEL || "sarvam-105b-conversations",
   fetchFn = fetch,
 }) {
-  const systemPrompt = `You extract grocery store price list entries from OCR text of a rate card or wholesale bill.
+  const systemPrompt = `You extract grocery store price list entries from OCR Markdown text of a rate card or wholesale bill.
 Return ONLY valid JSON: {"items":[{"name":"...","unit":"kg","unit_price":60}]}
 
 RULES:
 - Extract every product row that has a readable numeric price (> 0).
 - Use clean English product names (translate Telugu/Hindi names cleanly if needed).
-- Normalize unit to one of: kg, liter, packet, piece, dozen, pcs (default "pcs" if unspecified).
+- Normalize unit to one of: kg, liter, packet, pcs (default "pcs" if unspecified).
 - unit_price must be a positive number in INR (strip ₹, Rs, /- symbols).
 - Never invent items not present in the OCR text.`;
 
@@ -682,7 +795,7 @@ RULES:
       { role: "user", content: `OCR Text:\n${String(text || "").slice(0, 6000)}` },
     ],
     temperature: 0.1,
-    max_tokens: 4096,
+    max_tokens: 2048,
     response_format: { type: "json_object" },
   };
 
@@ -702,7 +815,7 @@ RULES:
       signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
     },
     {
-      stage: "llm",
+      stage: "105b",
       stageLabel: "price list parsing (Sarvam 105B)",
       fetchFn,
     }
@@ -710,10 +823,11 @@ RULES:
 
   const content = data?.choices?.[0]?.message?.content;
   if (!content || typeof content !== "string") {
+    console.error("[VoiceBill][105b] Empty catalog extraction response:", JSON.stringify(data).slice(0, 500));
     throw new SarvamApiError("Empty catalog extraction response", {
-      stage: "llm",
+      stage: "105b",
       status: 502,
-      userMessage: "Could not parse items from the scanned text. Please try again.",
+      userMessage: "Sarvam 105B could not parse items from the scanned text. Please try again.",
     });
   }
 

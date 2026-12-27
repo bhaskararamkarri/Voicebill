@@ -135,7 +135,7 @@ export default function CatalogDrawer({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/*,.pdf"
+                  accept="image/jpeg,image/png,image/tiff,.jpg,.jpeg,.png,.tif,.tiff,.pdf"
                   onChange={handleFileChange}
                   className="hidden"
                 />
@@ -150,9 +150,16 @@ export default function CatalogDrawer({
                   ) : (
                     <Camera className="h-3.5 w-3.5" />
                   )}
-                  <span>{isScanning ? "Scanning..." : "Scan Price List (Photo)"}</span>
+                  <span>{isScanning ? "Scanning (~10–15s)..." : "Scan Price List (Photo)"}</span>
                 </button>
               </div>
+
+              {isScanning && (
+                <div className="mb-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-2 text-xs font-medium text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-700 dark:text-emerald-400" />
+                  <span>Scanning image with Sarvam Vision (takes ~10–15s)...</span>
+                </div>
+              )}
 
               {scanError && (
                 <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800 dark:border-rose-500/30 dark:bg-rose-950/50 dark:text-rose-200">
