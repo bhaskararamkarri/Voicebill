@@ -39,15 +39,15 @@ const ShareableReceiptCard = forwardRef(function ShareableReceiptCard(
   return (
     <div
       ref={ref}
-      className={`w-[360px] bg-white p-6 font-sans text-[#1f1b16] ${className}`}
+      className={`w-full max-w-[360px] bg-white p-4 font-sans text-[#1f1b16] sm:p-6 ${className}`}
       style={{ color: "#1f1b16", backgroundColor: "#ffffff" }}
     >
       {/* Store Header */}
-      <div className="border-b border-dashed border-[#d4cfc5] pb-4 text-center">
-        <p className="text-lg font-semibold text-[#1f1b16]">
+      <div className="border-b border-dashed border-[#d4cfc5] pb-3.5 text-center sm:pb-4">
+        <p className="text-base font-semibold text-[#1f1b16] sm:text-lg">
           {shopName || "VoiceBill Kirana"}
         </p>
-        <div className="mt-1 flex items-center justify-center gap-2 font-mono text-xs text-[#5e554a]">
+        <div className="mt-1 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 font-mono text-xs text-[#5e554a]">
           {billNumber && <span>{billNumber}</span>}
           {billNumber && dateLabel && <span>·</span>}
           {dateLabel && <span>{dateLabel}</span>}
@@ -56,17 +56,17 @@ const ShareableReceiptCard = forwardRef(function ShareableReceiptCard(
 
       {/* Itemized Table */}
       <div className="mt-4">
-        <div className="grid grid-cols-[1fr_auto_auto] gap-3 border-b border-[#e5e0d6] pb-2 text-xs text-[#736a5e]">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_60px] gap-2 border-b border-[#e5e0d6] pb-2 text-xs text-[#736a5e] sm:grid-cols-[minmax(0,1fr)_auto_68px] sm:gap-3">
           <span>Item</span>
           <span className="text-center">Qty</span>
-          <span className="w-16 text-right">Amount</span>
+          <span className="text-right">Amount</span>
         </div>
 
         <ul className="divide-y divide-[#efebe3]">
           {safeItems.map((item, idx) => (
             <li
               key={`${item.name}-${idx}`}
-              className="grid grid-cols-[1fr_auto_auto] items-baseline gap-3 py-2.5 text-xs"
+              className="grid grid-cols-[minmax(0,1fr)_auto_60px] items-baseline gap-2 py-2.5 text-xs sm:grid-cols-[minmax(0,1fr)_auto_68px] sm:gap-3"
             >
               <div className="min-w-0 pr-1">
                 <p className="break-words font-medium leading-snug text-[#1f1b16]">
@@ -81,7 +81,7 @@ const ShareableReceiptCard = forwardRef(function ShareableReceiptCard(
               <span className="whitespace-nowrap text-center font-mono text-xs tabular-nums text-[#5e554a]">
                 {item.qty} {item.unit || "pcs"}
               </span>
-              <span className="w-16 text-right font-mono font-medium tabular-nums text-[#1f1b16]">
+              <span className="text-right font-mono font-medium tabular-nums text-[#1f1b16]">
                 {item.price_missing ? "Pending" : formatINR(item.line_total)}
               </span>
             </li>

@@ -1324,7 +1324,7 @@ export default function App() {
       {/* Off-screen thermal receipt card for PNG capture */}
       <div
         aria-hidden="true"
-        className="no-print pointer-events-none fixed -left-[9999px] top-0"
+        className="no-print pointer-events-none fixed -left-[9999px] top-0 w-[360px]"
       >
         <ShareableReceiptCard
           ref={shareCardRef}
@@ -1373,7 +1373,7 @@ export default function App() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 8 }}
             transition={{ duration: 0.18, ease: EASE }}
-            className="no-print fixed bottom-6 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-lg bg-ink px-4 py-2 text-xs font-medium text-sheet shadow-popover dark:bg-chalk dark:text-night dark:shadow-none"
+            className="no-print fixed bottom-6 left-1/2 z-50 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-lg bg-ink px-4 py-2 text-center text-xs font-medium leading-snug text-sheet shadow-popover dark:bg-chalk dark:text-night dark:shadow-none"
           >
             {toast}
           </motion.div>

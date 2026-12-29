@@ -52,14 +52,14 @@ export default function Header({
 
   return (
     <header className="no-print sticky top-0 z-30 border-b hairline bg-paper transition-colors duration-150 dark:bg-night">
-      <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
+      <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
         {/* Flat Wordmark */}
-        <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent text-sheet dark:bg-chalk dark:text-night">
             <ReceiptText className="h-4 w-4" strokeWidth={1.6} />
           </div>
           <div className="flex min-w-0 items-baseline gap-2.5">
-            <h1 className="shrink-0 text-base font-semibold leading-none text-ink dark:text-chalk">
+            <h1 className="shrink-0 text-sm font-semibold leading-none text-ink dark:text-chalk sm:text-base">
               VoiceBill
             </h1>
             <span className="hidden truncate text-xs text-inkMuted dark:text-chalkMuted sm:inline">
@@ -69,15 +69,15 @@ export default function Header({
         </div>
 
         {/* Quiet Utility Controls */}
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           {onOpenHistory && (
             <button
               type="button"
               onClick={onOpenHistory}
               aria-label="Open bill history"
-              className="flex h-9 items-center gap-2 rounded-lg border hairline bg-sheet px-3 text-xs font-medium text-inkSecondary transition-colors duration-150 hover:bg-well hover:text-ink dark:bg-nightCard dark:text-chalkSecondary dark:hover:bg-nightWell dark:hover:text-chalk"
+              className="flex h-8 items-center gap-1 rounded-lg border hairline bg-sheet px-2 text-xs font-medium text-inkSecondary transition-colors duration-150 hover:bg-well hover:text-ink dark:bg-nightCard dark:text-chalkSecondary dark:hover:bg-nightWell dark:hover:text-chalk sm:h-9 sm:gap-2 sm:px-3"
             >
-              <History className="h-4 w-4 text-inkMuted dark:text-chalkMuted" strokeWidth={1.5} />
+              <History className="h-4 w-4 shrink-0 text-inkMuted dark:text-chalkMuted" strokeWidth={1.5} />
               <span className="hidden sm:inline">History</span>
               {historyCount > 0 && (
                 <span className="font-mono text-xs tabular-nums text-inkMuted dark:text-chalkMuted">
@@ -93,7 +93,7 @@ export default function Header({
               onClick={onOpenSettings}
               aria-label="Open shop and QR settings"
               title="Shop and QR settings"
-              className="flex h-9 w-9 items-center justify-center rounded-lg border hairline bg-sheet text-inkMuted transition-colors duration-150 hover:bg-well hover:text-ink dark:bg-nightCard dark:text-chalkMuted dark:hover:bg-nightWell dark:hover:text-chalk"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border hairline bg-sheet text-inkMuted transition-colors duration-150 hover:bg-well hover:text-ink dark:bg-nightCard dark:text-chalkMuted dark:hover:bg-nightWell dark:hover:text-chalk sm:h-9 sm:w-9"
             >
               <Settings2 className="h-4 w-4" strokeWidth={1.5} />
             </button>
@@ -106,13 +106,13 @@ export default function Header({
               aria-haspopup="listbox"
               aria-expanded={menuOpen}
               aria-label="Select voice and translation language"
-              className="flex h-9 items-center gap-2 rounded-lg border hairline bg-sheet px-3 text-xs font-medium text-ink transition-colors duration-150 hover:bg-well dark:bg-nightCard dark:text-chalk dark:hover:bg-nightWell"
+              className="flex h-8 items-center gap-1 rounded-lg border hairline bg-sheet px-2 text-xs font-medium text-ink transition-colors duration-150 hover:bg-well dark:bg-nightCard dark:text-chalk dark:hover:bg-nightWell sm:h-9 sm:gap-2 sm:px-3"
             >
-              <Globe className="h-4 w-4 text-inkMuted dark:text-chalkMuted" strokeWidth={1.5} />
-              <span className="max-w-20 truncate sm:max-w-none">{currentLang?.label}</span>
+              <Globe className="hidden h-4 w-4 text-inkMuted dark:text-chalkMuted sm:block" strokeWidth={1.5} />
+              <span className="max-w-14 truncate sm:max-w-none">{currentLang?.label}</span>
               <ChevronDown
                 className={cn(
-                  "h-4 w-4 text-inkMuted transition-transform duration-150 dark:text-chalkMuted",
+                  "h-3.5 w-3.5 shrink-0 text-inkMuted transition-transform duration-150 dark:text-chalkMuted sm:h-4 sm:w-4",
                   menuOpen && "rotate-180"
                 )}
                 strokeWidth={1.5}

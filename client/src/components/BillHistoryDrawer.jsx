@@ -304,7 +304,7 @@ export default function BillHistoryDrawer({
               /* Preview Mode */
               <div className="flex flex-1 flex-col overflow-y-auto p-4">
                 <div className="flex justify-center">
-                  <div className="overflow-hidden rounded-xl border hairline bg-white shadow-ledger">
+                  <div className="w-full max-w-[360px] overflow-hidden rounded-xl border hairline bg-white shadow-ledger">
                     <ShareableReceiptCard
                       ref={previewRef}
                       shopName={activeBill.shopName || shopSettings?.shopName}
@@ -325,10 +325,10 @@ export default function BillHistoryDrawer({
                     type="button"
                     disabled={busyAction !== null}
                     onClick={handleShareActive}
-                    className="flex h-9 items-center justify-center gap-2 rounded-lg bg-accent px-3 text-xs font-medium text-sheet hover:bg-accentHover disabled:opacity-60 dark:bg-chalk dark:text-night"
+                    className="flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-accent px-2.5 py-2 text-xs font-medium text-sheet hover:bg-accentHover disabled:opacity-60 dark:bg-chalk dark:text-night"
                   >
-                    <MessageCircle className="h-4 w-4" strokeWidth={1.5} />
-                    {busyAction === "share" ? "Preparing" : "Share on WhatsApp"}
+                    <MessageCircle className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+                    <span>{busyAction === "share" ? "Preparing" : "WhatsApp"}</span>
                   </button>
                   <button
                     type="button"

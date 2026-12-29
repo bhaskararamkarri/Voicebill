@@ -267,22 +267,22 @@ export default function CatalogDrawer({
               {filtered.map((item) => (
                 <div
                   key={item.id || item.name}
-                  className="flex h-11 items-center justify-between gap-3"
+                  className="flex min-h-12 items-center justify-between gap-3 py-2"
                 >
-                  <div className="flex min-w-0 items-baseline gap-2">
-                    <p className="truncate text-xs font-medium text-ink dark:text-chalk">
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words text-xs font-medium leading-snug text-ink dark:text-chalk">
                       {item.name}
                     </p>
-                    <span className="shrink-0 text-xs text-inkMuted dark:text-chalkMuted">
-                      {item.unit}
-                    </span>
-                    {item.custom && (
-                      <span className="shrink-0 rounded-md bg-well px-1.5 py-0.5 text-xs text-inkMuted dark:bg-nightWell dark:text-chalkMuted">
-                        Custom
-                      </span>
-                    )}
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-inkMuted dark:text-chalkMuted">
+                      <span>per {item.unit}</span>
+                      {item.custom && (
+                        <span className="rounded-md bg-well px-1.5 py-0.5 text-[11px] leading-none text-inkMuted dark:bg-nightWell dark:text-chalkMuted">
+                          Custom
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex shrink-0 items-center gap-1.5">
                     <span className="font-mono text-xs tabular-nums text-inkSecondary dark:text-chalkSecondary">
                       {formatINR(item.unit_price)}
                     </span>

@@ -152,11 +152,11 @@ export default function ReceiptTable({
         </div>
       </div>
 
-      {/* Ledger column header */}
+      {/* Ledger column header (desktop/tablet) */}
       <div
         role="region"
         aria-label="Receipt items"
-        className="grid grid-cols-[minmax(0,1fr)_96px_64px_60px_28px] items-center gap-2 border-b hairline px-4 py-2 text-xs text-inkMuted dark:text-chalkMuted sm:grid-cols-[minmax(0,1fr)_104px_68px_72px_28px] sm:gap-3 sm:px-5"
+        className="hidden items-center gap-3 border-b hairline px-5 py-2 text-xs text-inkMuted dark:text-chalkMuted sm:grid sm:grid-cols-[minmax(0,1fr)_104px_68px_72px_28px]"
       >
         <span>Item</span>
         <span className="text-center">Qty</span>
@@ -165,8 +165,8 @@ export default function ReceiptTable({
         <span className="no-print" />
       </div>
 
-      {/* Ruled ledger rows */}
-      <ul className="divide-y hairline">
+      {/* Ruled ledger rows: 2-line stacked card on mobile, aligned 5-column table on sm+ */}
+      <ul className="divide-y hairline" aria-label="Bill line items">
         {safeItems.map((item, idx) => {
           const safeQty =
             Number.isFinite(Number(item.qty)) && Number(item.qty) > 0
@@ -181,126 +181,155 @@ export default function ReceiptTable({
             <li
               key={item.id ?? `${item.name}-${idx}`}
               className={cn(
-                "grid grid-cols-[minmax(0,1fr)_96px_64px_60px_28px] items-center gap-2 px-4 py-3 transition-colors duration-150 sm:grid-cols-[minmax(0,1fr)_104px_68px_72px_28px] sm:gap-3 sm:px-5",
+                "flex flex-col gap-2.5 px-4 py-3 transition-colors duration-150 sm:grid sm:grid-cols-[minmax(0,1fr)_104px_68px_72px_28px] sm:items-center sm:gap-3 sm:px-5",
                 isMissing
                   ? "bg-pending/[0.06] dark:bg-pendingDark/[0.07]"
                   : "hover:bg-well/40 dark:hover:bg-nightWell/40"
               )}
             >
-              {/* Name + unit */}
-              <div className="min-w-0">
-                <p className="line-clamp-2 break-words text-sm font-medium leading-snug text-ink dark:text-chalk">
-                  {displayedName}
-                </p>
-                {showTranslation && displayedName !== item.name && (
-                  <p className="truncate text-xs text-inkMuted dark:text-chalkMuted">
-                    {item.name}
+              {/* Top line on mobile: Full item name + mobile amount + mobile delete */}
+              <div className="flex items-start justify-between gap-2 sm:block sm:min-w-0">
+                <div className="min-w-0 flex-1">
+                  <p className="break-words text-sm font-medium leading-snug text-ink dark:text-chalk">
+                    {displayedName}
                   </p>
-                )}
-                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-inkMuted dark:text-chalkMuted">
-                  <span>per {item.unit || "pcs"}</span>
-                  {isMissing && (
-                    <span className="no-print text-pending dark:text-pendingDark">
-                      Price needed
-                    </span>
+                  {showTranslation && displayedName !== item.name && (
+                    <p className="truncate text-xs text-inkMuted dark:text-chalkMuted">
+                      {item.name}
+                    </p>
                   )}
+                  <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-inkMuted dark:text-chalkMuted">
+                    <span>per {item.unit || "pcs"}</span>
+                    {isMissing && (
+                      <span className="no-print text-pending dark:text-pendingDark">
+                        Price needed
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Mobile-only right summary (Amount + Delete) */}
+                <div className="flex shrink-0 items-center gap-2 sm:hidden">
+                  <span className="text-right font-mono text-sm font-medium tabular-nums text-ink dark:text-chalk">
+                    {isMissing ? (
+                      <span className="text-pending dark:text-pendingDark">—</span>
+                    ) : (
+                      formatINR(item.line_total)
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteItem?.(idx)}
+                    aria-label={`Remove ${item.name}`}
+                    className="no-print flex h-7 w-7 items-center justify-center rounded-md text-inkMuted transition-colors duration-150 hover:bg-well hover:text-negative dark:text-chalkMuted dark:hover:bg-nightWell dark:hover:text-negativeDark"
+                  >
+                    <X className="h-4 w-4" strokeWidth={1.5} />
+                  </button>
                 </div>
               </div>
 
-              {/* Qty stepper */}
-              <div className="flex h-8 w-full items-center justify-between rounded-lg border hairline bg-sheet dark:bg-night">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const step = safeQty > 1 ? 1 : 0.5;
-                    const next = Math.max(
-                      0.25,
-                      Math.round((safeQty - step) * 100) / 100
-                    );
-                    onUpdateQty?.(idx, next);
-                  }}
-                  aria-label={`Decrease quantity for ${item.name}`}
-                  className="no-print flex h-full w-6 shrink-0 items-center justify-center rounded-l-lg text-inkMuted transition-colors duration-150 hover:bg-well hover:text-ink dark:text-chalkMuted dark:hover:bg-nightWell dark:hover:text-chalk sm:w-7"
-                >
-                  <Minus className="h-3.5 w-3.5" strokeWidth={1.5} />
-                </button>
-                <input
-                  type="number"
-                  step="any"
-                  min="0.1"
-                  value={item.qty}
-                  aria-label={`Quantity for ${item.name}`}
-                  onChange={(e) => {
-                    const val = parseFloat(e.target.value);
-                    if (Number.isFinite(val) && val > 0) {
-                      onUpdateQty?.(idx, val);
-                    }
-                  }}
-                  className="min-w-0 flex-1 bg-transparent text-center font-mono text-xs font-medium tabular-nums text-ink focus:outline-none dark:text-chalk"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = Math.round((safeQty + 1) * 100) / 100;
-                    onUpdateQty?.(idx, next);
-                  }}
-                  aria-label={`Increase quantity for ${item.name}`}
-                  className="no-print flex h-full w-6 shrink-0 items-center justify-center rounded-r-lg text-inkMuted transition-colors duration-150 hover:bg-well hover:text-ink dark:text-chalkMuted dark:hover:bg-nightWell dark:hover:text-chalk sm:w-7"
-                >
-                  <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
-                </button>
-              </div>
+              {/* Mobile controls row (Qty + Rate side by side); unwrapped into grid on sm+ */}
+              <div className="flex items-center justify-between gap-3 sm:contents">
+                {/* Qty stepper */}
+                <div className="flex h-8 w-28 shrink-0 items-center justify-between rounded-lg border hairline bg-sheet dark:bg-night sm:w-full">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const step = safeQty > 1 ? 1 : 0.5;
+                      const next = Math.max(
+                        0.25,
+                        Math.round((safeQty - step) * 100) / 100
+                      );
+                      onUpdateQty?.(idx, next);
+                    }}
+                    aria-label={`Decrease quantity for ${item.name}`}
+                    className="no-print flex h-full w-8 shrink-0 items-center justify-center rounded-l-lg text-inkMuted transition-colors duration-150 hover:bg-well hover:text-ink dark:text-chalkMuted dark:hover:bg-nightWell dark:hover:text-chalk sm:w-7"
+                  >
+                    <Minus className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  </button>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0.1"
+                    value={item.qty}
+                    aria-label={`Quantity for ${item.name}`}
+                    onChange={(e) => {
+                      const val = parseFloat(e.target.value);
+                      if (Number.isFinite(val) && val > 0) {
+                        onUpdateQty?.(idx, val);
+                      }
+                    }}
+                    className="min-w-0 flex-1 bg-transparent text-center font-mono text-xs font-medium tabular-nums text-ink focus:outline-none dark:text-chalk"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = Math.round((safeQty + 1) * 100) / 100;
+                      onUpdateQty?.(idx, next);
+                    }}
+                    aria-label={`Increase quantity for ${item.name}`}
+                    className="no-print flex h-full w-8 shrink-0 items-center justify-center rounded-r-lg text-inkMuted transition-colors duration-150 hover:bg-well hover:text-ink dark:text-chalkMuted dark:hover:bg-nightWell dark:hover:text-chalk sm:w-7"
+                  >
+                    <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  </button>
+                </div>
 
-              {/* Rate input */}
-              <label className="relative flex w-full items-center">
-                <span className="pointer-events-none absolute left-2 font-mono text-xs text-inkMuted dark:text-chalkMuted">
-                  ₹
-                </span>
-                <input
-                  type="number"
-                  min="0"
-                  step="any"
-                  value={item.unit_price === 0 && isMissing ? "" : item.unit_price}
-                  placeholder="0"
-                  aria-label={`Unit price for ${item.name}`}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    const val = raw === "" ? 0 : parseFloat(raw);
-                    onUpdatePrice?.(idx, Number.isFinite(val) && val >= 0 ? val : 0);
-                  }}
-                  onBlur={(e) => {
-                    const val = parseFloat(e.target.value);
-                    if (Number.isFinite(val) && val > 0 && item.was_missing) {
-                      onPriceCommit?.(item, val);
-                    }
-                  }}
-                  className={cn(
-                    "h-8 w-full rounded-lg border pl-5 pr-2 text-right font-mono text-xs font-medium tabular-nums transition-colors duration-150 focus:outline-none focus-visible:ring-2",
-                    isMissing
-                      ? "border-pending/60 bg-sheet text-pending focus-visible:ring-pending/30 dark:border-pendingDark/50 dark:bg-night dark:text-pendingDark"
-                      : "hairline bg-sheet text-ink focus-visible:ring-accent/30 dark:bg-night dark:text-chalk"
+                {/* Rate input */}
+                <div className="flex items-center gap-2 sm:contents">
+                  <span className="text-xs text-inkMuted dark:text-chalkMuted sm:hidden">
+                    Rate
+                  </span>
+                  <label className="relative flex w-24 shrink-0 items-center sm:w-full">
+                    <span className="pointer-events-none absolute left-2 font-mono text-xs text-inkMuted dark:text-chalkMuted">
+                      ₹
+                    </span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={item.unit_price === 0 && isMissing ? "" : item.unit_price}
+                      placeholder="0"
+                      aria-label={`Unit price for ${item.name}`}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        const val = raw === "" ? 0 : parseFloat(raw);
+                        onUpdatePrice?.(idx, Number.isFinite(val) && val >= 0 ? val : 0);
+                      }}
+                      onBlur={(e) => {
+                        const val = parseFloat(e.target.value);
+                        if (Number.isFinite(val) && val > 0 && item.was_missing) {
+                          onPriceCommit?.(item, val);
+                        }
+                      }}
+                      className={cn(
+                        "h-8 w-full rounded-lg border pl-5 pr-2 text-right font-mono text-xs font-medium tabular-nums transition-colors duration-150 focus:outline-none focus-visible:ring-2",
+                        isMissing
+                          ? "border-pending/60 bg-sheet text-pending focus-visible:ring-pending/30 dark:border-pendingDark/50 dark:bg-night dark:text-pendingDark"
+                          : "hairline bg-sheet text-ink focus-visible:ring-accent/30 dark:bg-night dark:text-chalk"
+                      )}
+                    />
+                  </label>
+                </div>
+
+                {/* Desktop-only Amount */}
+                <div className="hidden text-right font-mono text-sm font-medium tabular-nums text-ink dark:text-chalk sm:block">
+                  {isMissing ? (
+                    <span className="text-pending dark:text-pendingDark">—</span>
+                  ) : (
+                    formatINR(item.line_total)
                   )}
-                />
-              </label>
+                </div>
 
-              {/* Amount */}
-              <div className="text-right font-mono text-sm font-medium tabular-nums text-ink dark:text-chalk">
-                {isMissing ? (
-                  <span className="text-pending dark:text-pendingDark">—</span>
-                ) : (
-                  formatINR(item.line_total)
-                )}
+                {/* Desktop-only Remove */}
+                <button
+                  type="button"
+                  onClick={() => onDeleteItem?.(idx)}
+                  aria-label={`Remove ${item.name}`}
+                  className="no-print hidden h-7 w-7 items-center justify-center rounded-md text-inkMuted transition-colors duration-150 hover:bg-well hover:text-negative dark:text-chalkMuted dark:hover:bg-nightWell dark:hover:text-negativeDark sm:flex"
+                >
+                  <X className="h-4 w-4" strokeWidth={1.5} />
+                </button>
               </div>
-
-              {/* Remove */}
-              <button
-                type="button"
-                onClick={() => onDeleteItem?.(idx)}
-                aria-label={`Remove ${item.name}`}
-                className="no-print flex h-7 w-7 items-center justify-center rounded-md text-inkMuted transition-colors duration-150 hover:bg-well hover:text-negative dark:text-chalkMuted dark:hover:bg-nightWell dark:hover:text-negativeDark"
-              >
-                <X className="h-4 w-4" strokeWidth={1.5} />
-              </button>
             </li>
           );
         })}
