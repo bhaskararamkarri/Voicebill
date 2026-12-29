@@ -9,6 +9,7 @@ import {
   buildFinalBill,
   buildSummarySpeech,
   mergeCatalogs,
+  parseAndBuildModifiedBill,
   parseScannedCatalogItems,
   resolveLanguage,
 } from "./billUtils.js";
@@ -16,6 +17,7 @@ import {
   SarvamApiError,
   extractBillBatches,
   extractCatalogFromText,
+  modifyBillWithLlm,
   parseDocumentImage,
   synthesizeSpeech,
   transcribeAudio,
@@ -253,6 +255,88 @@ export function createApp({
       });
 
       res.json(payload);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Voice-based bill editing: apply spoken edits ("remove milk", "make rice 3 kg", "give 20 discount")
+  app.post("/api/modify-bill", async (req, res, next) => {
+    try {
+      const resolvedKey = requireApiKey(res);
+      if (!resolvedKey) return;
+
+      const transcript = String(req.body?.transcript || "").trim();
+      if (!transcript) {
+        res.status(400).json({
+          error: "Could not hear your edit instruction. Please tap the mic and try again.",
+          stage: "validation",
+        });
+        return;
+      }
+
+      const currentItems = Array.isArray(req.body?.currentItems)
+        ? req.body.currentItems
+        : [];
+      const language = resolveLanguage(req.body?.language || "en");
+      const activeCatalog = mergeCatalogs(
+        catalog,
+        parseCustomCatalogInput(req.body?.customCatalog ?? req.body?.custom_catalog)
+      );
+
+      const rawModified = await modifyBillWithLlm({
+        currentItems,
+        transcript,
+        catalog: activeCatalog,
+        language: language.key,
+        apiKey: resolvedKey,
+        fetchFn,
+      });
+
+      let modifiedBill;
+      try {
+        modifiedBill = parseAndBuildModifiedBill(
+          rawModified,
+          transcript,
+          currentItems,
+          activeCatalog,
+          language.key
+        );
+      } catch (parseErr) {
+        throw new SarvamApiError(parseErr.message, {
+          stage: "llm:modify",
+          status: 502,
+          userMessage: "Could not understand that bill update. Please try speaking again.",
+        });
+      }
+
+      let audioBase64 = null;
+      let audioMime = "audio/wav";
+      let ttsWarning = null;
+
+      try {
+        const ttsResult = await synthesizeSpeech({
+          text: modifiedBill.summary_speech,
+          language: language.key,
+          apiKey: resolvedKey,
+          fetchFn,
+        });
+        audioBase64 = ttsResult.audio_base64;
+        audioMime = ttsResult.audio_mime;
+      } catch (ttsErr) {
+        ttsWarning =
+          ttsErr instanceof SarvamApiError
+            ? ttsErr.userMessage
+            : "Bill updated, but voice readout failed to load.";
+      }
+
+      res.json({
+        ...modifiedBill,
+        tts_language: language.code,
+        audio_base64: audioBase64,
+        audio_mime: audioBase64 ? audioMime : null,
+        tts_warning: ttsWarning,
+      });
     } catch (err) {
       next(err);
     }

@@ -1,6 +1,7 @@
 import AdmZip from "adm-zip";
 import {
   buildExtractionSystemPrompt,
+  buildModifySystemPrompt,
   parseExtractedItems,
   resolveLanguage,
   splitTranscriptIntoBatches,
@@ -828,6 +829,71 @@ RULES:
       stage: "105b",
       status: 502,
       userMessage: "Sarvam 105B could not parse items from the scanned text. Please try again.",
+    });
+  }
+
+  return content;
+}
+
+/**
+ * Applies a spoken modification ("remove milk", "make rice 3 kg", "add 2 biscuits", "give 20 discount")
+ * to the existing bill items using Sarvam 105B (max_tokens: 2048).
+ */
+export async function modifyBillWithLlm({
+  currentItems,
+  transcript,
+  catalog,
+  language = "en",
+  apiKey,
+  model = process.env.SARVAM_LLM_MODEL || "sarvam-105b-conversations",
+  fetchFn = fetch,
+}) {
+  const payload = {
+    model,
+    messages: [
+      {
+        role: "system",
+        content: buildModifySystemPrompt(currentItems, catalog, language),
+      },
+      {
+        role: "user",
+        content: `Spoken modification instruction:\n${String(transcript || "").trim()}`,
+      },
+    ],
+    temperature: 0.1,
+    max_tokens: 2048,
+    response_format: { type: "json_object" },
+  };
+
+  if (!model.includes("conversations")) {
+    payload.reasoning_effort = null;
+  }
+
+  const data = await callSarvam(
+    `${SARVAM_BASE_URL}/v2/chat/completions`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "api-subscription-key": apiKey,
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
+    },
+    {
+      stage: "llm:modify",
+      stageLabel: "bill modification (Sarvam 105B)",
+      fetchFn,
+    }
+  );
+
+  const content = data?.choices?.[0]?.message?.content;
+  if (!content || typeof content !== "string") {
+    console.error("[VoiceBill][llm:modify] Empty response:", JSON.stringify(data).slice(0, 500));
+    throw new SarvamApiError("Empty bill modification response", {
+      stage: "llm:modify",
+      status: 502,
+      userMessage: "Could not apply your voice edit right now. Please try again.",
     });
   }
 

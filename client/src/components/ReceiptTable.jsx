@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { AlertCircle, Languages, Loader2, Minus, Plus, RotateCcw, X } from "lucide-react";
+import { AlertCircle, Languages, Loader2, Mic, Minus, Plus, RotateCcw, X } from "lucide-react";
 import { cn } from "../lib/utils.js";
 import { formatINR, getLanguageOption } from "../utils/format.js";
 
@@ -16,11 +16,14 @@ export default function ReceiptTable({
   language = "en",
   showTranslation = false,
   isTranslating = false,
+  modifyMode = false,
+  onToggleModifyMode,
   onToggleTranslate,
   canRetryBill = false,
   onRetryBill,
   onUpdateQty,
   onUpdatePrice,
+  onPriceCommit,
   onDeleteItem,
 }) {
   const billDate = new Date().toLocaleString("en-IN", {
@@ -96,35 +99,52 @@ export default function ReceiptTable({
         </p>
       </div>
 
-      {/* Receipt top bar with Translate Receipt toggle */}
-      <div className="no-print flex items-center justify-between gap-2 border-b border-stone-200/80 bg-stone-50/50 px-4 py-2 dark:border-zinc-800 dark:bg-zinc-950/40 sm:px-5">
+      {/* Receipt top bar with Modify by Voice + Translate Receipt toggles */}
+      <div className="no-print flex flex-wrap items-center justify-between gap-2 border-b border-stone-200/80 bg-stone-50/50 px-4 py-2 dark:border-zinc-800 dark:bg-zinc-950/40 sm:px-5">
         <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
           Bill Receipt
         </span>
-        {language !== "en" && onToggleTranslate && (
-          <button
-            type="button"
-            disabled={isTranslating}
-            onClick={onToggleTranslate}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors",
-              showTranslation
-                ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300"
-                : "border-stone-200 bg-white text-zinc-700 hover:bg-stone-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
-            )}
-          >
-            {isTranslating ? (
-              <Loader2 className="h-3 w-3 animate-spin" />
-            ) : (
-              <Languages className="h-3 w-3" />
-            )}
-            <span>
-              {showTranslation
-                ? `Showing ${targetLang.label}`
-                : `Translate Receipt (${targetLang.label})`}
-            </span>
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {onToggleModifyMode && (
+            <button
+              type="button"
+              onClick={onToggleModifyMode}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors",
+                modifyMode
+                  ? "border-amber-400 bg-amber-500 text-white shadow-sm"
+                  : "border-stone-200 bg-white text-zinc-700 hover:border-amber-300 hover:bg-amber-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              )}
+            >
+              <Mic className="h-3 w-3" />
+              <span>{modifyMode ? "Editing by Voice" : "Modify by Voice"}</span>
+            </button>
+          )}
+          {language !== "en" && onToggleTranslate && (
+            <button
+              type="button"
+              disabled={isTranslating}
+              onClick={onToggleTranslate}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors",
+                showTranslation
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300"
+                  : "border-stone-200 bg-white text-zinc-700 hover:bg-stone-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              )}
+            >
+              {isTranslating ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <Languages className="h-3 w-3" />
+              )}
+              <span>
+                {showTranslation
+                  ? `Showing ${targetLang.label}`
+                  : `Translate (${targetLang.label})`}
+              </span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Column labels */}
@@ -244,6 +264,12 @@ export default function ReceiptTable({
                         const raw = e.target.value;
                         const val = raw === "" ? 0 : parseFloat(raw);
                         onUpdatePrice(idx, Number.isFinite(val) && val >= 0 ? val : 0);
+                      }}
+                      onBlur={(e) => {
+                        const val = parseFloat(e.target.value);
+                        if (Number.isFinite(val) && val > 0 && item.was_missing) {
+                          onPriceCommit?.(item, val);
+                        }
                       }}
                       className={cn(
                         "w-14 rounded-lg border py-1 pl-4 pr-1.5 text-right text-xs font-semibold tabular-nums transition-colors focus:outline-none focus:ring-2 sm:w-16",

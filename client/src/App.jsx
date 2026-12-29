@@ -6,8 +6,10 @@ import {
   Download,
   Loader2,
   MessageCircle,
+  Mic,
   Printer,
   QrCode,
+  Sparkles,
   TrendingUp,
   Volume2,
 } from "lucide-react";
@@ -27,6 +29,7 @@ import {
   generateBillNumber,
   getAllBills,
   loadShopSettings,
+  markBillPaid,
   saveBill,
   saveShopSettings,
 } from "./utils/billStorage.js";
@@ -50,9 +53,34 @@ import {
 
 const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
 
+const DEMO_ORDERS = [
+  {
+    id: "te",
+    label: "Try Telugu Order",
+    language: "te",
+    transcript: "2 kg sona masoori rice, 1 liter sunflower oil, 2 packets milk, 1 kg toor dal",
+  },
+  {
+    id: "hi",
+    label: "Try Hindi Order",
+    language: "hi",
+    transcript: "दो किलो प्याज, एक किलो टमाटर, एक पैकेट चाय पत्ती, आधा किलो चीनी",
+  },
+  {
+    id: "veg",
+    label: "Try Mixed Veg List",
+    language: "te",
+    transcript: "ఉల్లిపాయలు kg, టమోటా, వంకాయ, బెండకాయ, carrot, cabbage",
+  },
+];
+
 let nextRowId = 1;
 const withRowIds = (items) =>
-  items.map((item) => ({ ...item, id: item.id ?? `row-${nextRowId++}` }));
+  items.map((item) => ({
+    ...item,
+    id: item.id ?? `row-${nextRowId++}`,
+    was_missing: Boolean(item.was_missing ?? item.price_missing),
+  }));
 
 function getInitialTheme() {
   try {
@@ -86,6 +114,11 @@ export default function App() {
   }));
 
   const [items, setItems] = useState([]);
+  const [discount, setDiscount] = useState(0);
+  const [modifyMode, setModifyMode] = useState(false);
+  const [paymentStatus, setPaymentStatus] = useState("paid"); // "paid" | "udhaar"
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
   const [transcript, setTranscript] = useState("");
   const [detectedLanguage, setDetectedLanguage] = useState(null);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -209,7 +242,7 @@ export default function App() {
     }
   };
 
-  const { items: computedItems, grandTotal, missingPriceCount } = useMemo(() => {
+  const { items: computedItems, subtotal, grandTotal, missingPriceCount } = useMemo(() => {
     const totals = computeBillTotals(items);
     const enriched = totals.items.map((item) => ({
       ...item,
@@ -218,8 +251,14 @@ export default function App() {
           ? translatedNames.map[item.name]
           : item.name,
     }));
-    return { ...totals, items: enriched };
-  }, [items, showTranslation, translatedNames, language]);
+    const clampedDiscount = Math.min(Math.max(0, Number(discount) || 0), totals.grandTotal);
+    return {
+      ...totals,
+      items: enriched,
+      subtotal: totals.grandTotal,
+      grandTotal: Math.max(0, Math.round((totals.grandTotal - clampedDiscount + Number.EPSILON) * 100) / 100),
+    };
+  }, [items, discount, showTranslation, translatedNames, language]);
 
   const currentSignature = `${grandTotal}|${language}|${missingPriceCount}`;
 
@@ -243,9 +282,13 @@ export default function App() {
       const saved = await saveBill({
         ...meta,
         items: computedItems,
+        discount,
         grandTotal,
         language,
         shopName: shopSettings.shopName,
+        paymentStatus,
+        customerName: paymentStatus === "udhaar" ? customerName : "",
+        customerPhone: paymentStatus === "udhaar" ? customerPhone : "",
       });
       setSavedBills(await getAllBills());
       return saved;
@@ -289,8 +332,8 @@ export default function App() {
     setIsTranscribingChunk(false);
   };
 
-  const requestBillFromTranscript = async (combinedTranscript, sessionId) => {
-    const activeLanguage = languageRef.current;
+  const requestBillFromTranscript = async (combinedTranscript, sessionId, overrideLanguage) => {
+    const activeLanguage = overrideLanguage || languageRef.current;
     setIsProcessing(true);
     setError(null);
     setWarning(null);
@@ -322,6 +365,8 @@ export default function App() {
       setTranscript(data.transcript || combinedTranscript);
       setDetectedLanguage(data.detected_language || detectedLangRef.current || null);
       setItems(totals.items);
+      setDiscount(0);
+      setModifyMode(false);
 
       if (totals.items.length > 0 && !activeBillMeta.id) {
         const now = new Date();
@@ -363,6 +408,75 @@ export default function App() {
     }
   };
 
+  const requestModifyBill = async (instruction, sessionId) => {
+    const activeLanguage = languageRef.current;
+    setIsProcessing(true);
+    setError(null);
+    setWarning(null);
+
+    try {
+      const response = await fetch(`${API_BASE}/api/modify-bill`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentItems: computedItems.map((it) => ({
+            name: it.name,
+            qty: it.qty,
+            unit: it.unit,
+            unit_price: it.unit_price,
+            price_missing: Boolean(it.price_missing),
+          })),
+          transcript: instruction,
+          language: activeLanguage,
+          customCatalog: customCatalogRef.current,
+        }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+      if (sessionId !== sessionIdRef.current) return;
+      if (!response.ok) {
+        throw new Error(data.error || "Could not apply your voice edit.");
+      }
+
+      const nextItems = withRowIds(Array.isArray(data.items) ? data.items : []);
+      const nextDiscount = Number(data.discount) || 0;
+      setItems(nextItems);
+      setDiscount(nextDiscount);
+      setTranscript(instruction);
+      setModifyMode(false);
+      setShowTranslation(false);
+      setTranslatedNames({ lang: null, map: {} });
+      showToast("Bill updated by voice!");
+
+      if (data.tts_warning) setWarning(data.tts_warning);
+      if (data.audio_base64) {
+        const signature = `${data.grand_total}|${activeLanguage}|${nextItems.filter((i) => i.price_missing).length}`;
+        setCachedAudio({
+          signature,
+          base64: data.audio_base64,
+          mime: data.audio_mime || "audio/wav",
+        });
+        await playBase64Audio(data.audio_base64, data.audio_mime || "audio/wav");
+      }
+    } catch (err) {
+      if (sessionId !== sessionIdRef.current) return;
+      setError(err.message || "Could not modify bill by voice.");
+    } finally {
+      if (sessionId === sessionIdRef.current) {
+        setIsProcessing(false);
+      }
+    }
+  };
+
+  const handleRunDemoOrder = (demo) => {
+    if (isProcessing || recordingState.isRecording) return;
+    resetChunkSession();
+    setLanguage(demo.language);
+    setTranscript(demo.transcript);
+    setDetectedLanguage(`${demo.language}-IN`);
+    requestBillFromTranscript(demo.transcript, sessionIdRef.current, demo.language);
+  };
+
   const finalizeBillFromTranscript = async (sessionId) => {
     if (sessionId !== sessionIdRef.current) return;
     waitingForFinalRef.current = false;
@@ -380,6 +494,11 @@ export default function App() {
           "Could not hear any speech clearly. Please tap the mic and speak a bit closer."
       );
       setIsProcessing(false);
+      return;
+    }
+
+    if (modifyMode && items.length > 0) {
+      await requestModifyBill(combinedTranscript, sessionId);
       return;
     }
 
@@ -648,6 +767,45 @@ export default function App() {
     );
   };
 
+  // Smart Price Memory: auto-learn unlisted item prices entered manually by shopkeeper
+  const handlePriceCommit = (item, price) => {
+    const cleanName = String(item?.name || "").trim();
+    const cleanPrice = Math.round((Number(price) + Number.EPSILON) * 100) / 100;
+    if (!cleanName || !Number.isFinite(cleanPrice) || cleanPrice <= 0) return;
+
+    const key = cleanName.toLowerCase();
+    const unit = item.unit || "pcs";
+
+    setCustomCatalog((prev) => {
+      const map = new Map();
+      for (const entry of prev) {
+        map.set(entry.name.toLowerCase().trim(), entry);
+      }
+      const existing = map.get(key);
+      if (existing && Number(existing.unit_price) === cleanPrice) {
+        return prev;
+      }
+      map.set(key, {
+        id: `custom-${key.replace(/[^a-z0-9]+/g, "-")}`,
+        name: cleanName,
+        unit,
+        unit_price: cleanPrice,
+        custom: true,
+      });
+      const next = Array.from(map.values());
+      saveCustomCatalog(next);
+      return next;
+    });
+
+    // Clear was_missing flag on the row so re-focusing doesn't re-toast unnecessarily
+    setItems((prev) =>
+      prev.map((row) =>
+        row.id === item.id ? { ...row, was_missing: false } : row
+      )
+    );
+    showToast(`Saved ₹${cleanPrice} for ${cleanName} to your store catalog`);
+  };
+
   const handleDeleteItem = (idx) => {
     setItems((prev) => prev.filter((_, i) => i !== idx));
   };
@@ -722,13 +880,23 @@ export default function App() {
     showToast("Bill deleted from history.");
   };
 
+  const handleMarkBillPaid = async (id) => {
+    await markBillPaid(id);
+    setSavedBills(await getAllBills());
+    showToast("Marked as Paid!");
+  };
+
   const handleCompleteAndNewBill = async () => {
     if (computedItems.length > 0) {
       await persistCurrentBillToHistory();
-      if (grandTotal > 0) {
+      if (grandTotal > 0 && paymentStatus === "paid") {
         setDailySales(recordCompletedSale(grandTotal));
       }
-      showToast("Bill saved to history!");
+      showToast(
+        paymentStatus === "udhaar"
+          ? `Saved to Udhaar Khata${customerName ? ` (${customerName})` : ""}!`
+          : "Bill saved to history!"
+      );
     }
     resetChunkSession();
     if (audioRef.current) {
@@ -736,6 +904,11 @@ export default function App() {
       audioRef.current = null;
     }
     setItems([]);
+    setDiscount(0);
+    setModifyMode(false);
+    setPaymentStatus("paid");
+    setCustomerName("");
+    setCustomerPhone("");
     setActiveBillMeta({ id: "", billNumber: "", createdAt: "" });
     setTranscript("");
     setDetectedLanguage(null);
@@ -788,6 +961,34 @@ export default function App() {
           onError={setError}
         />
 
+        {/* Modify-by-Voice active indicator */}
+        {modifyMode && !recordingState.isRecording && !isProcessing && (
+          <div className="no-print mb-2 flex justify-center">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-[11px] font-bold text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-200">
+              <Mic className="h-3 w-3" />
+              Modify mode active — speak edits (e.g. &ldquo;remove milk&rdquo;, &ldquo;make rice 3 kg&rdquo;)
+            </span>
+          </div>
+        )}
+
+        {/* One-Click "Try Demo" Chips for Judges without a Mic */}
+        {!recordingState.isRecording && !isProcessing && !modifyMode && (
+          <div className="no-print mb-3 flex flex-wrap items-center justify-center gap-1.5">
+            {DEMO_ORDERS.map((demo) => (
+              <motion.button
+                key={demo.id}
+                type="button"
+                whileTap={{ scale: 0.96 }}
+                onClick={() => handleRunDemoOrder(demo)}
+                className="inline-flex items-center gap-1 rounded-full border border-stone-200/90 bg-white/90 px-3 py-1 text-[11px] font-semibold text-zinc-700 shadow-sm transition-colors hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 dark:border-zinc-800 dark:bg-zinc-900/90 dark:text-zinc-300 dark:hover:border-emerald-500/40 dark:hover:bg-emerald-950/40 dark:hover:text-emerald-300"
+              >
+                <Sparkles className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+                <span>{demo.label}</span>
+              </motion.button>
+            ))}
+          </div>
+        )}
+
         {/* Kokonut UI Dynamic Status Island */}
         <StatusIsland
           isRecording={recordingState.isRecording}
@@ -825,16 +1026,25 @@ export default function App() {
             language={language}
             showTranslation={showTranslation}
             isTranslating={isTranslating}
+            modifyMode={modifyMode}
+            onToggleModifyMode={() => setModifyMode((prev) => !prev)}
             onToggleTranslate={handleToggleTranslate}
             canRetryBill={canRetryBill}
             onRetryBill={handleRetryBill}
             onUpdateQty={handleUpdateQty}
             onUpdatePrice={handleUpdatePrice}
+            onPriceCommit={handlePriceCommit}
             onDeleteItem={handleDeleteItem}
           />
 
           {/* Grand Total & Action Footer */}
           <div className="border-t-2 border-dashed border-stone-300/90 bg-stone-50/75 px-4 py-4 transition-colors dark:border-zinc-800 dark:bg-zinc-950/60 sm:px-5">
+            {discount > 0 && (
+              <div className="mb-2 flex items-center justify-between text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                <span>Subtotal {formatINR(subtotal)} − Discount</span>
+                <span className="tabular-nums">- {formatINR(discount)}</span>
+              </div>
+            )}
             <div className="flex items-end justify-between gap-4">
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
@@ -887,8 +1097,62 @@ export default function App() {
               </div>
             )}
 
+            {/* Paid / Udhaar Toggle & Inline Customer Fields */}
+            {computedItems.length > 0 && (
+              <div className="no-print mt-4 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                    Payment Status
+                  </span>
+                  <div className="flex rounded-full border border-stone-200 bg-white p-0.5 dark:border-zinc-700 dark:bg-zinc-900">
+                    <button
+                      type="button"
+                      onClick={() => setPaymentStatus("paid")}
+                      className={`rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
+                        paymentStatus === "paid"
+                          ? "bg-emerald-700 text-white dark:bg-emerald-600"
+                          : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400"
+                      }`}
+                    >
+                      Paid
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPaymentStatus("udhaar")}
+                      className={`rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
+                        paymentStatus === "udhaar"
+                          ? "bg-amber-500 text-white"
+                          : "text-zinc-500 hover:text-amber-700 dark:text-zinc-400"
+                      }`}
+                    >
+                      Udhaar
+                    </button>
+                  </div>
+                </div>
+
+                {paymentStatus === "udhaar" && (
+                  <div className="grid grid-cols-1 gap-2 rounded-xl border border-amber-200 bg-amber-50/70 p-2.5 dark:border-amber-500/30 dark:bg-amber-950/25 sm:grid-cols-2">
+                    <input
+                      type="text"
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      placeholder="Customer Name"
+                      className="rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-900 focus:border-amber-500 focus:outline-none dark:border-amber-500/40 dark:bg-zinc-950 dark:text-zinc-100"
+                    />
+                    <input
+                      type="tel"
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      placeholder="Phone (optional, 10-digit)"
+                      className="rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-900 focus:border-amber-500 focus:outline-none dark:border-amber-500/40 dark:bg-zinc-950 dark:text-zinc-100"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Primary Row: Replay Voice Total + Complete & New Bill */}
-            <div className="no-print mt-4 grid grid-cols-2 gap-2">
+            <div className="no-print mt-3 grid grid-cols-2 gap-2">
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.97 }}
@@ -987,6 +1251,7 @@ export default function App() {
           billNumber={activeBillMeta.billNumber}
           createdAt={activeBillMeta.createdAt || new Date().toISOString()}
           items={computedItems}
+          discount={discount}
           grandTotal={grandTotal}
           qrMode={shopSettings.qrMode}
           upiId={shopSettings.upiId}
@@ -1016,6 +1281,7 @@ export default function App() {
         bills={savedBills}
         shopSettings={shopSettings}
         onDeleteBill={handleDeleteSavedBill}
+        onMarkPaid={handleMarkBillPaid}
         onToast={showToast}
       />
 

@@ -12,6 +12,7 @@ const ShareableReceiptCard = forwardRef(function ShareableReceiptCard(
     billNumber = "",
     createdAt,
     items = [],
+    discount = 0,
     grandTotal = 0,
     qrMode = "upi",
     upiId = "voicebill@upi",
@@ -87,7 +88,13 @@ const ShareableReceiptCard = forwardRef(function ShareableReceiptCard(
         </ul>
       </div>
 
-      {/* Grand Total */}
+      {/* Discount + Grand Total */}
+      {discount > 0 && (
+        <div className="mt-2 flex items-center justify-between text-xs font-semibold text-emerald-700">
+          <span>Discount</span>
+          <span className="tabular-nums">- {formatINR(discount)}</span>
+        </div>
+      )}
       <div className="mt-3 flex items-baseline justify-between border-t-2 border-dashed border-zinc-300 pt-3">
         <div>
           <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">

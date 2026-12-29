@@ -699,3 +699,62 @@ test("POST /api/bill-from-transcript applies custom_catalog price overrides", as
     await srv.close();
   }
 });
+
+test("POST /api/modify-bill applies edits, respects customCatalog, and returns Bulbul audio", async () => {
+  const srv = await startTestServer({
+    apiKey: "secret-test-key",
+    fetchFn: async (url, init) => {
+      if (String(url).includes("/v2/chat/completions")) {
+        const body = JSON.parse(init.body);
+        assert.equal(body.max_tokens, 2048);
+        assert.match(body.messages[0].content, /Sona Masoori Rice/);
+        return makeJsonResponse({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  items: [
+                    { name: "Sona Masoori Rice", qty: 3, unit: "kg", unit_price: 60, price_missing: false },
+                    { name: "Maggi Noodles", qty: 2, unit: "packet", price_missing: true },
+                  ],
+                  discount: 20,
+                }),
+              },
+            },
+          ],
+        });
+      }
+      if (String(url).includes("/text-to-speech")) {
+        return makeJsonResponse({ audios: ["UklGRjAAAABXQVZF"] });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    },
+  });
+
+  try {
+    const res = await fetch(`${srv.url}/api/modify-bill`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        currentItems: [
+          { name: "Sona Masoori Rice", qty: 2, unit: "kg", unit_price: 60, price_missing: false },
+          { name: "Milk", qty: 1, unit: "packet", unit_price: 34, price_missing: false },
+        ],
+        transcript: "remove milk, make rice 3 kg, add 2 Maggi Noodles, give 20 rupees discount",
+        language: "en",
+        customCatalog: [{ name: "Maggi Noodles", unit: "packet", unit_price: 14 }],
+      }),
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.items.length, 2);
+    assert.equal(data.items[1].unit_price, 14);
+    assert.equal(data.items[1].price_missing, false);
+    assert.equal(data.subtotal, 208); // 180 + 28
+    assert.equal(data.discount, 20);
+    assert.equal(data.grand_total, 188);
+    assert.equal(data.audio_base64, "UklGRjAAAABXQVZF");
+  } finally {
+    await srv.close();
+  }
+});

@@ -6,6 +6,7 @@ import {
   buildFinalBill,
   buildSummarySpeech,
   mergeCatalogs,
+  parseAndBuildModifiedBill,
   parseAndNormalizeBill,
   parseScannedCatalogItems,
   resolveLanguage,
@@ -276,4 +277,39 @@ test("mergeCatalogs overrides base prices and parseScannedCatalogItems sanitizes
   assert.equal(rice.custom, true);
   assert.equal(maggi.unit_price, 14);
   assert.equal(maggi.custom, true);
+});
+
+test("parseAndBuildModifiedBill handles remove, qty update, manual price preserve, add, and discount", () => {
+  const currentItems = [
+    { name: "Sona Masoori Rice", qty: 2, unit: "kg", unit_price: 60, line_total: 120, price_missing: false },
+    { name: "Milk", qty: 1, unit: "packet", unit_price: 34, line_total: 34, price_missing: false },
+    { name: "Custom Masala", qty: 1, unit: "packet", unit_price: 50, line_total: 50, price_missing: false },
+  ];
+
+  const llmOutput = JSON.stringify({
+    items: [
+      { name: "Sona Masoori Rice", qty: 3, unit: "kg", unit_price: 0, price_missing: false },
+      { name: "Custom Masala", qty: 2, unit: "packet", unit_price: 0, price_missing: false },
+      { name: "Biscuits", qty: 2, unit: "packet", price_missing: true },
+    ],
+    discount: 20,
+  });
+
+  const bill = parseAndBuildModifiedBill(
+    llmOutput,
+    "remove milk, make rice 3 kg, custom masala 2, add 2 biscuits, give 20 discount",
+    currentItems,
+    SAMPLE_CATALOG,
+    "en"
+  );
+
+  assert.equal(bill.items.length, 3);
+  assert.equal(bill.items[0].line_total, 180); // 3 * 60
+  assert.equal(bill.items[1].unit_price, 50); // preserved manual price
+  assert.equal(bill.items[1].line_total, 100);
+  assert.equal(bill.items[2].price_missing, true);
+  assert.equal(bill.subtotal, 280);
+  assert.equal(bill.discount, 20);
+  assert.equal(bill.grand_total, 260);
+  assert.match(bill.summary_speech, /260/);
 });

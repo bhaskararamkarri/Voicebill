@@ -111,12 +111,24 @@ export async function saveBill(record) {
       price_missing: Boolean(it.price_missing),
     })),
     grandTotal: roundCurrency(record.grandTotal),
+    discount: roundCurrency(record.discount || 0),
     language: record.language || "en",
     shopName: record.shopName || DEFAULT_SHOP_SETTINGS.shopName,
+    paymentStatus: record.paymentStatus === "udhaar" ? "udhaar" : "paid",
+    customerName: String(record.customerName || "").trim(),
+    customerPhone: String(record.customerPhone || "").replace(/\D/g, "").slice(-10),
   };
 
   await runTx(BILLS_STORE, "readwrite", (store) => store.put(cleanRecord));
   return cleanRecord;
+}
+
+export async function markBillPaid(id) {
+  const existing = await runTx(BILLS_STORE, "readonly", (store) => store.get(id));
+  if (!existing) return null;
+  const updated = { ...existing, paymentStatus: "paid" };
+  await runTx(BILLS_STORE, "readwrite", (store) => store.put(updated));
+  return updated;
 }
 
 export async function getAllBills() {
@@ -239,6 +251,9 @@ export function exportBillsToCsv(bills, monthKey = "all") {
     "Bill Number",
     "Date",
     "Time",
+    "Payment Status",
+    "Customer Name",
+    "Customer Phone",
     "Items Count",
     "Items Summary",
     "Grand Total (INR)",
@@ -263,6 +278,9 @@ export function exportBillsToCsv(bills, monthKey = "all") {
       bill.billNumber,
       dateStr,
       timeStr,
+      bill.paymentStatus === "udhaar" ? "Udhaar" : "Paid",
+      bill.customerName || "",
+      bill.customerPhone || "",
       (bill.items || []).length,
       summary,
       roundCurrency(bill.grandTotal).toFixed(2),

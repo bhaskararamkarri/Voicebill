@@ -383,3 +383,140 @@ export function parseAndNormalizeBill(rawContent, transcript, catalog, langInput
   const items = parseExtractedItems(rawContent, catalog);
   return buildFinalBill(items, transcript, langInput);
 }
+
+export function buildModifySystemPrompt(currentItems, catalog, langInput = "en") {
+  const lang = resolveLanguage(langInput);
+  const compactCurrent = (Array.isArray(currentItems) ? currentItems : []).map((item) => ({
+    name: item.name,
+    qty: item.qty,
+    unit: item.unit,
+    unit_price: item.unit_price,
+    price_missing: Boolean(item.price_missing),
+  }));
+  const compactCatalog = catalog.map((item) => ({
+    name: item.name,
+    unit: item.unit,
+    unit_price: item.unit_price,
+    aliases: item.aliases || [],
+  }));
+
+  return `You edit an existing Indian kirana store bill based on a spoken voice instruction (in English, Telugu, Hindi, or any Indian language mix).
+
+CURRENT BILL ITEMS (JSON):
+${JSON.stringify(compactCurrent)}
+
+STORE CATALOG (JSON):
+${JSON.stringify(compactCatalog)}
+
+RULES:
+- Apply ALL edits requested in the spoken instruction to the CURRENT BILL ITEMS:
+  - Remove items (e.g., "remove milk", "delete onions", "పాలు తీసేయండి", "दूध हटा दो").
+  - Update quantities (e.g., "make rice 3 kg", "change eggs to 12", "బియ్యం 3 కిలోలు చేయండి").
+  - Add new items (match catalog name/unit/unit_price and price_missing:false when present; otherwise keep clean English name, unit default "pcs", unit_price:0, price_missing:true).
+  - Apply flat rupee discount if requested (e.g., "give 20 rupees discount", "₹50 less", "20 रुपये छूट"). Keep discount: 0 if no discount is requested.
+- Keep all OTHER existing items UNCHANGED (exact name, qty, unit, unit_price, price_missing).
+- Target language context: ${lang.name} (${lang.code}).
+- Return ONLY valid JSON: {"items":[{"name":"...","qty":1,"unit":"...","unit_price":60,"price_missing":false}],"discount":0}`;
+}
+
+export function parseAndBuildModifiedBill(
+  rawContent,
+  transcript,
+  currentItems = [],
+  catalog = [],
+  langInput = "en"
+) {
+  const cleaned = stripCodeFences(rawContent);
+  let parsed;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch (err) {
+    console.error("[VoiceBill][modify-bill] Failed to parse LLM JSON:", {
+      error: err.message,
+      rawPreview: String(rawContent || "").slice(0, 800),
+    });
+    throw new Error("Could not parse updated bill JSON from the AI response.");
+  }
+
+  const prevByName = new Map();
+  for (const prev of Array.isArray(currentItems) ? currentItems : []) {
+    if (!prev || !prev.name) continue;
+    prevByName.set(String(prev.name).toLowerCase().trim(), prev);
+  }
+
+  const rawItems = Array.isArray(parsed)
+    ? parsed
+    : Array.isArray(parsed?.items)
+    ? parsed.items
+    : [];
+
+  const normalized = [];
+  for (const raw of rawItems) {
+    if (!raw || typeof raw !== "object") continue;
+    const rawName = String(raw.name || "").trim();
+    if (!rawName) continue;
+
+    const qtyNum = Number(raw.qty);
+    const qty = Number.isFinite(qtyNum) && qtyNum > 0 ? roundCurrency(qtyNum) : 1;
+
+    const prevMatch = prevByName.get(rawName.toLowerCase());
+    const catalogMatch = findCatalogEntry(rawName, catalog);
+
+    let name = rawName;
+    let unit = String(raw.unit || "").trim() || prevMatch?.unit || catalogMatch?.unit || "pcs";
+    let unitPrice = 0;
+    let priceMissing = true;
+
+    if (prevMatch && Number(prevMatch.unit_price) > 0 && !prevMatch.price_missing) {
+      // Preserve existing manual or catalog rate when modifying qty/keeping an existing item
+      name = prevMatch.name;
+      unitPrice = roundCurrency(prevMatch.unit_price);
+      priceMissing = false;
+    } else if (catalogMatch) {
+      name = catalogMatch.name;
+      unit = catalogMatch.unit;
+      unitPrice = roundCurrency(catalogMatch.unit_price);
+      priceMissing = false;
+    } else {
+      const llmPrice = Number(raw.unit_price);
+      if (Number.isFinite(llmPrice) && llmPrice > 0 && !raw.price_missing) {
+        unitPrice = roundCurrency(llmPrice);
+        priceMissing = false;
+      } else {
+        unitPrice = 0;
+        priceMissing = true;
+      }
+    }
+
+    const lineTotal = priceMissing ? 0 : roundCurrency(qty * unitPrice);
+    normalized.push({
+      name,
+      qty,
+      unit,
+      unit_price: unitPrice,
+      line_total: lineTotal,
+      price_missing: priceMissing,
+    });
+  }
+
+  const subtotal = roundCurrency(
+    normalized.reduce((sum, item) => sum + item.line_total, 0)
+  );
+  const rawDiscount = Number(parsed?.discount);
+  const discount =
+    Number.isFinite(rawDiscount) && rawDiscount > 0
+      ? Math.min(roundCurrency(rawDiscount), subtotal)
+      : 0;
+  const grandTotal = roundCurrency(subtotal - discount);
+  const missingPriceCount = normalized.filter((item) => item.price_missing).length;
+  const summarySpeech = buildSummarySpeech(grandTotal, langInput, missingPriceCount);
+
+  return {
+    transcript: String(transcript || "").trim(),
+    items: normalized,
+    subtotal,
+    discount,
+    grand_total: grandTotal,
+    summary_speech: summarySpeech,
+  };
+}
