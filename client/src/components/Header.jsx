@@ -75,7 +75,7 @@ export default function Header({
               type="button"
               onClick={onOpenHistory}
               aria-label="Open bill history"
-              className="flex h-8 items-center gap-2 rounded-lg border hairline bg-sheet px-2.5 text-xs font-medium text-inkSecondary transition-colors duration-150 hover:bg-well hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 dark:bg-nightCard dark:text-chalkSecondary dark:hover:bg-nightWell dark:hover:text-chalk"
+              className="flex h-9 items-center gap-2 rounded-lg border hairline bg-sheet px-3 text-xs font-medium text-inkSecondary transition-colors duration-150 hover:bg-well hover:text-ink dark:bg-nightCard dark:text-chalkSecondary dark:hover:bg-nightWell dark:hover:text-chalk"
             >
               <History className="h-4 w-4 text-inkMuted dark:text-chalkMuted" strokeWidth={1.5} />
               <span className="hidden sm:inline">History</span>
@@ -93,7 +93,7 @@ export default function Header({
               onClick={onOpenSettings}
               aria-label="Open shop and QR settings"
               title="Shop and QR settings"
-              className="flex h-8 w-8 items-center justify-center rounded-lg border hairline bg-sheet text-inkMuted transition-colors duration-150 hover:bg-well hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 dark:bg-nightCard dark:text-chalkMuted dark:hover:bg-nightWell dark:hover:text-chalk"
+              className="flex h-9 w-9 items-center justify-center rounded-lg border hairline bg-sheet text-inkMuted transition-colors duration-150 hover:bg-well hover:text-ink dark:bg-nightCard dark:text-chalkMuted dark:hover:bg-nightWell dark:hover:text-chalk"
             >
               <Settings2 className="h-4 w-4" strokeWidth={1.5} />
             </button>
@@ -106,7 +106,7 @@ export default function Header({
               aria-haspopup="listbox"
               aria-expanded={menuOpen}
               aria-label="Select voice and translation language"
-              className="flex h-8 items-center gap-2 rounded-lg border hairline bg-sheet px-2.5 text-xs font-medium text-ink transition-colors duration-150 hover:bg-well focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 dark:bg-nightCard dark:text-chalk dark:hover:bg-nightWell"
+              className="flex h-9 items-center gap-2 rounded-lg border hairline bg-sheet px-3 text-xs font-medium text-ink transition-colors duration-150 hover:bg-well dark:bg-nightCard dark:text-chalk dark:hover:bg-nightWell"
             >
               <Globe className="h-4 w-4 text-inkMuted dark:text-chalkMuted" strokeWidth={1.5} />
               <span className="max-w-20 truncate sm:max-w-none">{currentLang?.label}</span>

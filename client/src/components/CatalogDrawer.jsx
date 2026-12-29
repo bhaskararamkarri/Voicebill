@@ -171,12 +171,16 @@ export default function CatalogDrawer({
             )}
 
             {scanError && (
-              <div className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-negative/30 bg-sheet px-3 py-2 text-xs text-negative dark:bg-nightCard">
+              <div
+                role="alert"
+                className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-negative/30 bg-sheet px-3 py-2 text-xs text-negative dark:border-negativeDark/35 dark:bg-nightCard dark:text-negativeDark"
+              >
                 <span>{scanError}</span>
                 <button
                   type="button"
                   onClick={() => setScanError(null)}
                   aria-label="Dismiss scan error"
+                  className="flex h-7 w-7 items-center justify-center rounded-md hover:bg-negative/10"
                 >
                   <X className="h-4 w-4" strokeWidth={1.5} />
                 </button>
@@ -249,11 +253,13 @@ export default function CatalogDrawer({
                 strokeWidth={1.5}
               />
               <input
+                id="catalog-search-input"
                 type="text"
+                aria-label="Search store catalog"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search catalog"
-                className="h-9 w-full rounded-lg border hairline bg-well/40 pl-9 pr-3 text-xs text-ink placeholder:text-inkMuted transition-colors duration-150 focus:bg-sheet focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 dark:bg-nightWell/40 dark:text-chalk dark:placeholder:text-chalkMuted dark:focus:bg-night"
+                className="h-9 w-full rounded-lg border hairline bg-well/40 pl-9 pr-3 text-xs text-ink placeholder:text-inkMuted transition-colors duration-150 focus:bg-sheet focus:outline-none dark:bg-nightWell/40 dark:text-chalk dark:placeholder:text-chalkMuted dark:focus:bg-night"
               />
             </div>
 
@@ -285,16 +291,16 @@ export default function CatalogDrawer({
                         type="button"
                         onClick={() => onRemoveCustomItem(item.name)}
                         aria-label={`Delete custom price for ${item.name}`}
-                        className="flex h-7 w-7 items-center justify-center rounded-md text-inkMuted transition-colors duration-150 hover:bg-well hover:text-negative dark:text-chalkMuted dark:hover:bg-nightWell"
+                        className="flex h-8 w-8 items-center justify-center rounded-md text-inkMuted transition-colors duration-150 hover:bg-well hover:text-negative dark:text-chalkMuted dark:hover:bg-nightWell dark:hover:text-negativeDark"
                       >
-                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        <Trash2 className="h-4 w-4" strokeWidth={1.5} />
                       </button>
                     )}
                     <button
                       type="button"
                       onClick={() => onQuickAdd?.(item)}
                       aria-label={`Add ${item.name} to bill`}
-                      className="flex h-7 w-7 items-center justify-center rounded-md border hairline bg-sheet text-inkSecondary transition-colors duration-150 hover:bg-well hover:text-ink active:scale-[0.97] dark:bg-night dark:text-chalkSecondary dark:hover:bg-nightWell dark:hover:text-chalk"
+                      className="flex h-8 w-8 items-center justify-center rounded-md border hairline bg-sheet text-inkSecondary transition-colors duration-150 hover:bg-well hover:text-ink active:scale-[0.97] dark:bg-night dark:text-chalkSecondary dark:hover:bg-nightWell dark:hover:text-chalk"
                     >
                       <Plus className="h-4 w-4" strokeWidth={1.5} />
                     </button>

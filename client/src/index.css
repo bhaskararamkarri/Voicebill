@@ -8,6 +8,45 @@
     margin: 0;
     padding: 0;
     font-family: "DM Sans", "Noto Sans Telugu", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+    caret-color: #1a5c44;
+    text-underline-offset: 3px;
+    scrollbar-color: rgba(31, 27, 22, 0.18) transparent;
+    scrollbar-width: thin;
+  }
+
+  .dark,
+  .dark body {
+    caret-color: #efe9de;
+    scrollbar-color: rgba(239, 233, 222, 0.2) transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: rgba(31, 27, 22, 0.18);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+
+  .dark ::-webkit-scrollbar-thumb {
+    background-color: rgba(239, 233, 222, 0.2);
+  }
+
+  :focus-visible {
+    outline: 2px solid rgba(26, 92, 68, 0.55);
+    outline-offset: 2px;
+  }
+
+  .dark :focus-visible {
+    outline-color: rgba(76, 195, 138, 0.65);
   }
 
   input[type="number"]::-webkit-inner-spin-button,
@@ -17,6 +56,18 @@
   }
   input[type="number"] {
     -moz-appearance: textfield;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin {
+    animation-duration: 2.5s !important;
+  }
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 120ms !important;
   }
 }
 

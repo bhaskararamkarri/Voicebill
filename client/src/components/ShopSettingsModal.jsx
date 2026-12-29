@@ -32,6 +32,15 @@ export default function ShopSettingsModal({
     }
   }, [open, settings]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") onClose?.();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
   const handleQrUpload = async (event) => {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -117,15 +126,19 @@ export default function ShopSettingsModal({
 
             {/* Shop Name */}
             <div className="mt-5">
-              <label className="block text-xs text-inkMuted dark:text-chalkMuted">
+              <label
+                htmlFor="shop-name-input"
+                className="block text-xs text-inkMuted dark:text-chalkMuted"
+              >
                 Shop name
               </label>
               <input
+                id="shop-name-input"
                 type="text"
                 value={shopName}
                 onChange={(e) => setShopName(e.target.value)}
                 placeholder="Sri Lakshmi Kirana"
-                className="mt-1.5 h-10 w-full rounded-lg border hairline bg-paper px-3 text-sm text-ink focus:bg-sheet focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 dark:bg-night dark:text-chalk"
+                className="mt-1.5 h-10 w-full rounded-lg border hairline bg-paper px-3 text-sm text-ink focus:bg-sheet dark:bg-night dark:text-chalk"
               />
             </div>
 
@@ -230,15 +243,19 @@ export default function ShopSettingsModal({
             {/* Mode B: Dynamic UPI ID */}
             {qrMode === "upi" && (
               <div className="mt-4">
-                <label className="block text-xs text-inkMuted dark:text-chalkMuted">
+                <label
+                  htmlFor="upi-id-input"
+                  className="block text-xs text-inkMuted dark:text-chalkMuted"
+                >
                   UPI ID
                 </label>
                 <input
+                  id="upi-id-input"
                   type="text"
                   value={upiId}
                   onChange={(e) => setUpiId(e.target.value)}
                   placeholder="yourshop@okaxis"
-                  className="mt-1.5 h-10 w-full rounded-lg border hairline bg-paper px-3 font-mono text-xs text-ink focus:bg-sheet focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 dark:bg-night dark:text-chalk"
+                  className="mt-1.5 h-10 w-full rounded-lg border hairline bg-paper px-3 font-mono text-xs text-ink focus:bg-sheet dark:bg-night dark:text-chalk"
                 />
                 <div className="mt-3 flex flex-col items-center rounded-xl border hairline bg-white p-4">
                   <QRCodeSVG

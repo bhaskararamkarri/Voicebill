@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { QRCodeSVG } from "qrcode.react";
 import { Settings2, X } from "lucide-react";
@@ -17,6 +18,15 @@ export default function UpiQrModal({
   const useCustomQr =
     shopSettings?.qrMode === "custom" && Boolean(shopSettings?.customQrDataUrl);
   const upiUri = buildUpiUri({ upiId, grandTotal, storeName: shopName });
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") onClose?.();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
 
   return (
     <AnimatePresence>

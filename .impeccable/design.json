@@ -1,0 +1,475 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-29T10:25:00.000Z",
+  "title": "Design System: VoiceBill",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "neutral",
+        "displayName": "Receipt Paper",
+        "canonical": "#f7f4ee",
+        "tonalRamp": [
+          "#2d2922",
+          "#4a4338",
+          "#6b6254",
+          "#8f8574",
+          "#b5ac9d",
+          "#d5cfc4",
+          "#ece7dd",
+          "#f7f4ee"
+        ]
+      },
+      "sheet": {
+        "role": "neutral",
+        "displayName": "Memo Sheet",
+        "canonical": "#fdfbf7",
+        "tonalRamp": [
+          "#2f2b24",
+          "#4f493e",
+          "#736b5d",
+          "#999080",
+          "#bfb7a9",
+          "#ddd7cc",
+          "#f2eee7",
+          "#fdfbf7"
+        ]
+      },
+      "well": {
+        "role": "neutral",
+        "displayName": "Ledger Well",
+        "canonical": "#efe9df",
+        "tonalRamp": [
+          "#29241d",
+          "#463e32",
+          "#695e4c",
+          "#8e806a",
+          "#b3a794",
+          "#d2c9ba",
+          "#e5ddd0",
+          "#efe9df"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Carbon Ink",
+        "canonical": "#1f1b16",
+        "tonalRamp": [
+          "#1f1b16",
+          "#352f28",
+          "#4f473d",
+          "#6e6457",
+          "#8f8577",
+          "#b2aa9e",
+          "#d4cfc6",
+          "#f0ede7"
+        ]
+      },
+      "ink-secondary": {
+        "role": "neutral",
+        "displayName": "Warm Slate",
+        "canonical": "#5e554a",
+        "tonalRamp": [
+          "#25211c",
+          "#3e372f",
+          "#5e554a",
+          "#786e61",
+          "#968c7f",
+          "#b6aea3",
+          "#d6d0c8",
+          "#f0ede8"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Muted Umber",
+        "canonical": "#61584d",
+        "tonalRamp": [
+          "#26221e",
+          "#403931",
+          "#61584d",
+          "#7b7164",
+          "#988e81",
+          "#b7afa4",
+          "#d7d1c9",
+          "#f0ede8"
+        ]
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Forest Stamp",
+        "canonical": "#1a5c44",
+        "tonalRamp": [
+          "#0f2920",
+          "#144835",
+          "#1a5c44",
+          "#287a5b",
+          "#419a78",
+          "#6cb89a",
+          "#a7d8c4",
+          "#e3f3ec"
+        ]
+      },
+      "accent-hover": {
+        "role": "primary",
+        "displayName": "Forest Stamp Deep",
+        "canonical": "#144835",
+        "tonalRamp": [
+          "#0d231b",
+          "#144835",
+          "#1c5e46",
+          "#2b7e5f",
+          "#459e7c",
+          "#70bc9e",
+          "#a9dac6",
+          "#e4f4ed"
+        ]
+      },
+      "night": {
+        "role": "neutral",
+        "displayName": "Graphite Night",
+        "canonical": "#161513",
+        "tonalRamp": [
+          "#161513",
+          "#2b2926",
+          "#45423d",
+          "#625e57",
+          "#837e76",
+          "#a7a29b",
+          "#cbc7c1",
+          "#eceae6"
+        ]
+      },
+      "night-card": {
+        "role": "neutral",
+        "displayName": "Graphite Card",
+        "canonical": "#1c1a18",
+        "tonalRamp": [
+          "#1c1a18",
+          "#302d2a",
+          "#494540",
+          "#66615b",
+          "#86817a",
+          "#a9a49e",
+          "#ccc8c3",
+          "#edebe8"
+        ]
+      },
+      "night-well": {
+        "role": "neutral",
+        "displayName": "Graphite Well",
+        "canonical": "#262421",
+        "tonalRamp": [
+          "#262421",
+          "#3a3733",
+          "#534f49",
+          "#6f6a63",
+          "#8e8982",
+          "#b0aba5",
+          "#d1cdc8",
+          "#efedea"
+        ]
+      },
+      "chalk": {
+        "role": "neutral",
+        "displayName": "Chalk",
+        "canonical": "#efe9de",
+        "tonalRamp": [
+          "#28241d",
+          "#453e33",
+          "#675e4e",
+          "#8c806c",
+          "#b1a694",
+          "#d1c9ba",
+          "#e5dfd2",
+          "#efe9de"
+        ]
+      },
+      "chalk-secondary": {
+        "role": "neutral",
+        "displayName": "Chalk Secondary",
+        "canonical": "#b0a99e",
+        "tonalRamp": [
+          "#262420",
+          "#423e38",
+          "#625d54",
+          "#847e73",
+          "#a29b90",
+          "#beb8ae",
+          "#dad6cf",
+          "#f1efeb"
+        ]
+      },
+      "chalk-muted": {
+        "role": "neutral",
+        "displayName": "Chalk Muted",
+        "canonical": "#9c968b",
+        "tonalRamp": [
+          "#24221f",
+          "#3e3b36",
+          "#5c5850",
+          "#7b766c",
+          "#9c968b",
+          "#bab5ac",
+          "#d8d4ce",
+          "#f0eeeb"
+        ]
+      },
+      "accent-dark": {
+        "role": "primary",
+        "displayName": "Leaf Signal",
+        "canonical": "#4cc38a",
+        "tonalRamp": [
+          "#133324",
+          "#1d5239",
+          "#2a7552",
+          "#3a9c6e",
+          "#4cc38a",
+          "#78d3a7",
+          "#ade4c9",
+          "#e5f7ee"
+        ]
+      },
+      "positive": {
+        "role": "semantic",
+        "displayName": "Stamp Green",
+        "canonical": "#15803d",
+        "tonalRamp": [
+          "#0c2d17",
+          "#114923",
+          "#15803d",
+          "#229e4f",
+          "#45b86f",
+          "#75cf95",
+          "#aee4c1",
+          "#e6f7ec"
+        ]
+      },
+      "negative": {
+        "role": "semantic",
+        "displayName": "Ledger Red",
+        "canonical": "#c9363b",
+        "tonalRamp": [
+          "#3a1112",
+          "#651d20",
+          "#97292d",
+          "#c9363b",
+          "#d86064",
+          "#e68e91",
+          "#f3c0c2",
+          "#fbe8e8"
+        ]
+      },
+      "negative-dark": {
+        "role": "semantic",
+        "displayName": "Ledger Red Dark",
+        "canonical": "#e87175",
+        "tonalRamp": [
+          "#3b1718",
+          "#652527",
+          "#95383b",
+          "#c54d51",
+          "#e87175",
+          "#ee979a",
+          "#f5c1c3",
+          "#fce9ea"
+        ]
+      },
+      "pending": {
+        "role": "semantic",
+        "displayName": "Udhaar Amber",
+        "canonical": "#9a5b0c",
+        "tonalRamp": [
+          "#331d04",
+          "#593307",
+          "#7d480a",
+          "#9a5b0c",
+          "#bc7b29",
+          "#d4a260",
+          "#e9cca3",
+          "#f8eee0"
+        ]
+      },
+      "pending-dark": {
+        "role": "semantic",
+        "displayName": "Udhaar Amber Dark",
+        "canonical": "#d89c46",
+        "tonalRamp": [
+          "#36240c",
+          "#5d3e15",
+          "#865a1e",
+          "#b0782b",
+          "#d89c46",
+          "#e3b675",
+          "#efd4ac",
+          "#faf0e0"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "title": {
+        "displayName": "Brand & Section Title",
+        "purpose": "Header wordmark and modal titles."
+      },
+      "body": {
+        "displayName": "Body / Receipt Item",
+        "purpose": "Item names and readable UI lines."
+      },
+      "label": {
+        "displayName": "Control & Meta Label",
+        "purpose": "Buttons, column headings, unit captions, and timestamps."
+      },
+      "mono-figure": {
+        "displayName": "Grand Total Figure",
+        "purpose": "Primary receipt total in tabular IBM Plex Mono."
+      },
+      "mono-meta": {
+        "displayName": "Ledger Meta Figure",
+        "purpose": "Bill numbers, timers, quantities, rates, and counts."
+      }
+    },
+    "shadows": [
+      {
+        "name": "ledger",
+        "value": "0 1px 2px rgba(31, 27, 22, 0.05), 0 8px 24px rgba(31, 27, 22, 0.05)",
+        "purpose": "Receipt sheet lift on warm paper light theme."
+      },
+      {
+        "name": "popover",
+        "value": "0 8px 24px rgba(31, 27, 22, 0.1)",
+        "purpose": "Floating language menu, dialogs, and toast notifications."
+      },
+      {
+        "name": "bevel-top",
+        "value": "inset 0 1px 0 rgba(255, 255, 255, 0.14)",
+        "purpose": "Subtle inner highlight on primary matte buttons and record key."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-calm",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Single easing curve across menus, drawers, modals, and presses."
+      },
+      {
+        "name": "duration-fast",
+        "value": "150ms",
+        "purpose": "Hover, focus, color steps, and press feedback."
+      },
+      {
+        "name": "duration-overlay",
+        "value": "200ms",
+        "purpose": "Modal, popover, and drawer transitions."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Main receipt action such as Replay voice total or Save settings.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Replay voice total</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px; border: 0; border-radius: 8px; background: #1a5c44; color: #fdfbf7; font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 500; box-shadow: inset 0 1px 0 rgba(255,255,255,0.14); transition: background-color 150ms cubic-bezier(0.22,1,0.36,1), transform 150ms cubic-bezier(0.22,1,0.36,1); cursor: pointer; } .ds-btn-primary:hover { background: #144835; } .ds-btn-primary:active { transform: scale(0.98); } .ds-btn-primary:focus-visible { outline: 2px solid rgba(26,92,68,0.55); outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Quiet receipt actions such as Show QR, WhatsApp, Save PNG, and Print.",
+      "html": "<button class=\"ds-btn-secondary\" type=\"button\">Show QR</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 12px; border: 1px solid rgba(31,27,22,0.09); border-radius: 8px; background: #fdfbf7; color: #1f1b16; font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 500; transition: background-color 150ms cubic-bezier(0.22,1,0.36,1); cursor: pointer; } .ds-btn-secondary:hover { background: #efe9df; } .ds-btn-secondary:active { transform: scale(0.98); } .ds-btn-secondary:focus-visible { outline: 2px solid rgba(26,92,68,0.55); outline-offset: 2px; }"
+    },
+    {
+      "name": "Voice Record Key",
+      "kind": "custom",
+      "description": "Matte tactile disc inside a fine bezel for unlimited chunked voice billing.",
+      "html": "<div class=\"ds-key-bezel\"><button class=\"ds-key-btn\" type=\"button\" aria-label=\"Start speaking\"><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z\"/><path d=\"M19 10v2a7 7 0 0 1-14 0v-2\"/><line x1=\"12\" x2=\"12\" y1=\"19\" y2=\"22\"/></svg></button></div>",
+      "css": ".ds-key-bezel { display: flex; align-items: center; justify-content: center; width: 96px; height: 96px; padding: 6px; border-radius: 9999px; border: 1px solid rgba(31,27,22,0.16); background: rgba(239,233,223,0.6); } .ds-key-btn { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; border: 0; border-radius: 9999px; background: #1a5c44; color: #fdfbf7; box-shadow: inset 0 1px 0 rgba(255,255,255,0.14); transition: background-color 150ms cubic-bezier(0.22,1,0.36,1), transform 150ms cubic-bezier(0.22,1,0.36,1); cursor: pointer; } .ds-key-btn:hover { background: #144835; } .ds-key-btn:active { transform: scale(0.97); }"
+    },
+    {
+      "name": "Input Field",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Standard form input for shop name, UPI ID, search, and udhaar phone.",
+      "html": "<input class=\"ds-input\" type=\"text\" value=\"Sri Lakshmi Kirana\" />",
+      "css": ".ds-input { height: 36px; width: 220px; padding: 0 12px; border: 1px solid rgba(31,27,22,0.09); border-radius: 8px; background: #f7f4ee; color: #1f1b16; font-family: 'DM Sans', sans-serif; font-size: 13px; } .ds-input:focus-visible { background: #fdfbf7; outline: 2px solid rgba(26,92,68,0.55); outline-offset: 2px; }"
+    },
+    {
+      "name": "Ledger Card",
+      "kind": "card",
+      "refersTo": "card-ledger",
+      "description": "Memo-pad receipt sheet with perforated top rule and tabular total.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-edge\"></div><div class=\"ds-card-row\"><span>Sona Masoori Rice</span><span class=\"ds-mono\">₹120</span></div><div class=\"ds-card-total\"><span>Grand total</span><span class=\"ds-mono-lg\">₹425</span></div></div>",
+      "css": ".ds-card { overflow: hidden; width: 320px; border: 1px solid rgba(31,27,22,0.09); border-radius: 12px; background: #fdfbf7; box-shadow: 0 1px 2px rgba(31,27,22,0.05), 0 8px 24px rgba(31,27,22,0.05); font-family: 'DM Sans', sans-serif; color: #1f1b16; } .ds-card-edge { height: 1px; background-image: linear-gradient(to right, rgba(31,27,22,0.14) 50%, transparent 50%); background-size: 8px 1px; } .ds-card-row { display: flex; justify-content: space-between; padding: 12px 20px; border-bottom: 1px dashed rgba(31,27,22,0.16); font-size: 13px; font-weight: 500; } .ds-card-total { display: flex; justify-content: space-between; align-items: baseline; padding: 16px 20px; background: rgba(247,244,238,0.6); font-size: 12px; color: #61584d; } .ds-mono { font-family: 'IBM Plex Mono', monospace; font-variant-numeric: tabular-nums; } .ds-mono-lg { font-family: 'IBM Plex Mono', monospace; font-variant-numeric: tabular-nums; font-size: 26px; font-weight: 500; color: #1f1b16; }"
+    },
+    {
+      "name": "Payment Status Segmented Control",
+      "kind": "chip",
+      "description": "Paid / Udhaar switch on the receipt footer.",
+      "html": "<div class=\"ds-seg\"><button class=\"ds-seg-btn ds-seg-active\" type=\"button\">Paid</button><button class=\"ds-seg-btn\" type=\"button\">Udhaar</button></div>",
+      "css": ".ds-seg { display: inline-flex; padding: 2px; border: 1px solid rgba(31,27,22,0.09); border-radius: 8px; background: rgba(239,233,223,0.6); } .ds-seg-btn { height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: #61584d; font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 500; cursor: pointer; } .ds-seg-active { background: #fdfbf7; color: #1f1b16; box-shadow: 0 1px 2px rgba(31,27,22,0.08); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Kirana Counter Ledger",
+    "overview": "VoiceBill is designed like a well-kept Indian shop memo pad and stamp register rather than a generic SaaS dashboard. Every surface sits calm and neutral — warm receipt paper (#f7f4ee) in daytime shops and deep warm graphite (#161513) at night — so spoken transcripts, itemized quantities, and ₹ totals read immediately without visual clutter.\n\nColor is withheld from decorative chrome and spent strictly on meaning: one deep forest-stamp accent (#1a5c44) anchors the voice record key and primary action in light mode, flipping to crisp chalk (#efe9de) on dark mode. Amber ink signals missing rates and pending udhaar credit; muted crimson signals active recording and destructive actions.\n\nWe deliberately reject gradients, neon glows, dot-matrix backgrounds, glass blur bars, decorative sparkle icons, uppercase wide-tracked labels, and bouncy springs.",
+    "keyCharacteristics": [
+      "Ruled memo-pad receipt sheet with a perforated top edge and aligned mono figures",
+      "Tactile matte voice record key housed in a hairline outer bezel",
+      "Warm paper light theme and warm graphite dark theme sharing identical hierarchy",
+      "Strict 4px spacing rhythm and nested corner radii across desktop and mobile",
+      "Accessible WCAG AA contrast (≥4.5:1) verified across every light and dark text pairing"
+    ],
+    "rules": [
+      {
+        "name": "The Single-Ink Rule",
+        "body": "Inactive chrome, icons, and borders never carry accent or semantic saturation; color appears only when a control is primary, active, missing a rate, pending udhaar, or reporting an error.",
+        "section": "colors"
+      },
+      {
+        "name": "The Pure-White QR Rule",
+        "body": "Payment QR code containers always keep a pure #ffffff quiet zone regardless of theme so phone cameras scan reliably.",
+        "section": "colors"
+      },
+      {
+        "name": "The Sentence-Case Rule",
+        "body": "Avoid uppercase wide-tracked micro-labels; hierarchy comes from size, position, and text tone rather than shouting caps or heavy 700–900 weights.",
+        "section": "typography"
+      },
+      {
+        "name": "The Quiet Hairline Rule",
+        "body": "On dark themes, depth comes strictly from #161513 → #1c1a18 → #262421 surface steps and 9% chalk hairlines; never use colored glows or outer blurs.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do use IBM Plex Mono with tabular-nums for every price, quantity, timer, count, and bill number.",
+      "Do keep 4.5:1 contrast minimum across all muted labels, inputs, and semantic states in both themes.",
+      "Do honor prefers-reduced-motion via <MotionConfig reducedMotion=\"user\"> and CSS media rules.",
+      "Do give modals, drawers, and dropdowns Escape-key dismissal and explicit <label htmlFor> / aria-label bindings.",
+      "Do keep one consistent lucide-react icon stroke (1.5) inheriting the surrounding text color."
+    ],
+    "donts": [
+      "Don't add gradients, colored drop shadows, animate-ping, shimmer text, or Sparkles icons.",
+      "Don't use uppercase wide-tracked labels or 700–900 weights for headings.",
+      "Don't use exclamation marks in UI copy or toasts.",
+      "Don't style payment QR containers dark; keep pure #ffffff behind QR modules.",
+      "Don't revert .hairline child rules on Tailwind divide-y / divide-x containers to default #e5e7eb gray."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "4e4622a532a9220f7349338be671b7fe9b48ba855ee5c4116d9209c1a3f6d8a5"
+  }
+}

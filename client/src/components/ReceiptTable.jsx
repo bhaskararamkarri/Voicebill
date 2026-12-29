@@ -64,7 +64,7 @@ export default function ReceiptTable({
             No items on this bill
           </p>
           <p className="mt-1 text-xs text-inkMuted dark:text-chalkMuted">
-            Dictate an order or pick a sample on the left
+            Dictate an order or pick a sample order
           </p>
         </div>
         <div className="mx-auto mt-6 max-w-md divide-y divide-dashed border-y hairline hairline">
@@ -153,7 +153,11 @@ export default function ReceiptTable({
       </div>
 
       {/* Ledger column header */}
-      <div className="grid grid-cols-[minmax(0,1fr)_88px_60px_60px_24px] items-center gap-2 border-b hairline px-4 py-2 text-xs text-inkMuted dark:text-chalkMuted sm:grid-cols-[minmax(0,1fr)_104px_68px_72px_24px] sm:gap-3 sm:px-5">
+      <div
+        role="region"
+        aria-label="Receipt items"
+        className="grid grid-cols-[minmax(0,1fr)_96px_64px_60px_28px] items-center gap-2 border-b hairline px-4 py-2 text-xs text-inkMuted dark:text-chalkMuted sm:grid-cols-[minmax(0,1fr)_104px_68px_72px_28px] sm:gap-3 sm:px-5"
+      >
         <span>Item</span>
         <span className="text-center">Qty</span>
         <span className="text-right">Rate</span>
@@ -177,7 +181,7 @@ export default function ReceiptTable({
             <li
               key={item.id ?? `${item.name}-${idx}`}
               className={cn(
-                "grid grid-cols-[minmax(0,1fr)_88px_60px_60px_24px] items-center gap-2 px-4 py-3 transition-colors duration-150 sm:grid-cols-[minmax(0,1fr)_104px_68px_72px_24px] sm:gap-3 sm:px-5",
+                "grid grid-cols-[minmax(0,1fr)_96px_64px_60px_28px] items-center gap-2 px-4 py-3 transition-colors duration-150 sm:grid-cols-[minmax(0,1fr)_104px_68px_72px_28px] sm:gap-3 sm:px-5",
                 isMissing
                   ? "bg-pending/[0.06] dark:bg-pendingDark/[0.07]"
                   : "hover:bg-well/40 dark:hover:bg-nightWell/40"
@@ -293,7 +297,7 @@ export default function ReceiptTable({
                 type="button"
                 onClick={() => onDeleteItem?.(idx)}
                 aria-label={`Remove ${item.name}`}
-                className="no-print flex h-6 w-6 items-center justify-center rounded-md text-inkMuted transition-colors duration-150 hover:bg-well hover:text-negative dark:text-chalkMuted dark:hover:bg-nightWell"
+                className="no-print flex h-7 w-7 items-center justify-center rounded-md text-inkMuted transition-colors duration-150 hover:bg-well hover:text-negative dark:text-chalkMuted dark:hover:bg-nightWell dark:hover:text-negativeDark"
               >
                 <X className="h-4 w-4" strokeWidth={1.5} />
               </button>

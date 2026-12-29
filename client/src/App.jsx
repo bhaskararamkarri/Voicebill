@@ -159,6 +159,8 @@ export default function App() {
 
   useEffect(() => {
     languageRef.current = language;
+    // HTML lang uses ISO 639-1 ("or" for Odia); Sarvam API uses "od-IN"
+    document.documentElement.lang = language === "od" ? "or" : language || "en";
   }, [language]);
 
   useEffect(() => {
@@ -1112,7 +1114,7 @@ export default function App() {
                   <span className="font-mono tabular-nums">
                     Subtotal {formatINR(subtotal)}
                   </span>
-                  <span className="font-mono tabular-nums text-positive">
+                  <span className="font-mono tabular-nums text-positive dark:text-positiveDark">
                     Discount - {formatINR(discount)}
                   </span>
                 </div>
@@ -1133,7 +1135,10 @@ export default function App() {
                     )}
                   </p>
                 </div>
-                <p className="font-mono text-3xl font-medium leading-none tabular-nums text-ink dark:text-chalk">
+                <p
+                  aria-live="polite"
+                  className="font-mono text-3xl font-medium leading-none tabular-nums text-ink dark:text-chalk"
+                >
                   {formatINR(grandTotal)}
                 </p>
               </div>
@@ -1197,20 +1202,32 @@ export default function App() {
 
                   {paymentStatus === "udhaar" && (
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      <input
-                        type="text"
-                        value={customerName}
-                        onChange={(e) => setCustomerName(e.target.value)}
-                        placeholder="Customer name"
-                        className="h-9 rounded-lg border border-pending/40 bg-sheet px-3 text-xs text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-pending/30 dark:bg-night dark:text-chalk"
-                      />
-                      <input
-                        type="tel"
-                        value={customerPhone}
-                        onChange={(e) => setCustomerPhone(e.target.value)}
-                        placeholder="10-digit phone (optional)"
-                        className="h-9 rounded-lg border border-pending/40 bg-sheet px-3 font-mono text-xs text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-pending/30 dark:bg-night dark:text-chalk"
-                      />
+                      <div>
+                        <label htmlFor="udhaar-customer-name" className="sr-only">
+                          Customer name
+                        </label>
+                        <input
+                          id="udhaar-customer-name"
+                          type="text"
+                          value={customerName}
+                          onChange={(e) => setCustomerName(e.target.value)}
+                          placeholder="Customer name"
+                          className="h-9 w-full rounded-lg border border-pending/40 bg-sheet px-3 text-xs text-ink dark:border-pendingDark/40 dark:bg-night dark:text-chalk"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="udhaar-customer-phone" className="sr-only">
+                          Customer phone (optional, 10 digits)
+                        </label>
+                        <input
+                          id="udhaar-customer-phone"
+                          type="tel"
+                          value={customerPhone}
+                          onChange={(e) => setCustomerPhone(e.target.value)}
+                          placeholder="10-digit phone (optional)"
+                          className="h-9 w-full rounded-lg border border-pending/40 bg-sheet px-3 font-mono text-xs text-ink dark:border-pendingDark/40 dark:bg-night dark:text-chalk"
+                        />
+                      </div>
                     </div>
                   )}
                 </div>
@@ -1222,8 +1239,12 @@ export default function App() {
                   type="button"
                   disabled={computedItems.length === 0 || isSpeaking}
                   onClick={handleReplayVoiceTotal}
-                  className="flex h-10 items-center justify-center gap-2 rounded-lg bg-accent px-4 text-xs font-medium text-sheet transition-colors duration-150 hover:bg-accentHover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-chalk dark:text-night dark:hover:bg-chalk/90"
-                  style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.12)" }}
+                  className="flex h-10 items-center justify-center gap-2 rounded-lg bg-accent px-4 text-xs font-medium text-sheet transition-colors duration-150 hover:bg-accentHover active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-well disabled:text-inkMuted dark:bg-chalk dark:text-night dark:hover:bg-chalk/90 dark:disabled:bg-nightWell dark:disabled:text-chalkMuted"
+                  style={
+                    computedItems.length > 0 && !isSpeaking
+                      ? { boxShadow: "inset 0 1px 0 rgba(255,255,255,0.12)" }
+                      : undefined
+                  }
                 >
                   {isSpeaking ? (
                     <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />

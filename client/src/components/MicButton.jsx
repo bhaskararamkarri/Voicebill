@@ -270,6 +270,8 @@ export default function MicButton({
           }}
           onKeyDown={handleKeyDown}
           aria-label={isRecording ? "Stop recording" : "Start speaking your bill"}
+          aria-pressed={isRecording}
+          aria-busy={isProcessing}
           className={cn(
             "flex h-full w-full select-none touch-none items-center justify-center rounded-full transition-[background-color,transform] duration-150 ease-calm active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
             isProcessing &&

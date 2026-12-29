@@ -46,9 +46,9 @@ export default function StatusIsland({
       className={cn(
         "no-print overflow-hidden rounded-lg border transition-colors duration-150",
         mode === "error" &&
-          "border-negative/30 bg-sheet text-negative dark:bg-nightCard",
+          "border-negative/30 bg-sheet text-negative dark:border-negativeDark/35 dark:bg-nightCard dark:text-negativeDark",
         mode === "warning" &&
-          "border-pending/30 bg-sheet text-pending dark:bg-nightCard dark:text-pendingDark",
+          "border-pending/30 bg-sheet text-pending dark:border-pendingDark/35 dark:bg-nightCard dark:text-pendingDark",
         (mode === "idle" || mode === "ready" || mode === "listening" || mode === "processing") &&
           "hairline bg-well/50 text-inkSecondary dark:bg-nightWell/50 dark:text-chalkSecondary"
       )}
@@ -61,7 +61,15 @@ export default function StatusIsland({
         onClick={() => {
           if (canExpand) setExpanded((prev) => !prev);
         }}
-        role={canExpand ? "button" : undefined}
+        onKeyDown={(e) => {
+          if (canExpand && (e.key === "Enter" || e.key === " ")) {
+            e.preventDefault();
+            setExpanded((prev) => !prev);
+          }
+        }}
+        tabIndex={canExpand ? 0 : undefined}
+        role={mode === "error" ? "alert" : canExpand ? "button" : "status"}
+        aria-live={mode === "error" ? "assertive" : "polite"}
         aria-expanded={canExpand ? expanded : undefined}
       >
         <div className="flex min-w-0 flex-1 items-center gap-2">

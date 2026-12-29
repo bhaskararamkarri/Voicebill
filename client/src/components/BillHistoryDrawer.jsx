@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowLeft,
@@ -137,6 +137,18 @@ export default function BillHistoryDrawer({
     setActiveBill(null);
     onClose();
   };
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        setActiveBill(null);
+        onClose?.();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
 
   const handleShareActive = async () => {
     if (!activeBill || !previewRef.current) return;
@@ -468,11 +480,13 @@ export default function BillHistoryDrawer({
                       strokeWidth={1.5}
                     />
                     <input
+                      id="history-search-input"
                       type="text"
+                      aria-label="Search saved bills"
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
                       placeholder="Search bills"
-                      className="h-9 w-full rounded-lg border hairline bg-well/40 pl-9 pr-3 text-xs text-ink placeholder:text-inkMuted focus:bg-paper focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 dark:bg-nightWell/40 dark:text-chalk dark:placeholder:text-chalkMuted dark:focus:bg-night"
+                      className="h-9 w-full rounded-lg border hairline bg-well/40 pl-9 pr-3 text-xs text-ink placeholder:text-inkMuted focus:bg-paper dark:bg-nightWell/40 dark:text-chalk dark:placeholder:text-chalkMuted dark:focus:bg-night"
                     />
                   </div>
                 </div>
