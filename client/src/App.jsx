@@ -2,15 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { QRCodeSVG } from "qrcode.react";
 import {
-  CheckCircle2,
+  ArrowUpRight,
+  Check,
   Download,
   Loader2,
   MessageCircle,
-  Mic,
   Printer,
   QrCode,
-  Sparkles,
-  TrendingUp,
   Volume2,
 } from "lucide-react";
 import Header from "./components/Header.jsx";
@@ -52,23 +50,27 @@ import {
 } from "./utils/receiptImage.js";
 
 const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
+const EASE = [0.22, 1, 0.36, 1];
 
 const DEMO_ORDERS = [
   {
     id: "te",
-    label: "Try Telugu Order",
+    code: "TE",
+    label: "Telugu grocery order",
     language: "te",
     transcript: "2 kg sona masoori rice, 1 liter sunflower oil, 2 packets milk, 1 kg toor dal",
   },
   {
     id: "hi",
-    label: "Try Hindi Order",
+    code: "HI",
+    label: "Hindi pantry order",
     language: "hi",
     transcript: "दो किलो प्याज, एक किलो टमाटर, एक पैकेट चाय पत्ती, आधा किलो चीनी",
   },
   {
     id: "veg",
-    label: "Try Mixed Veg List",
+    code: "MX",
+    label: "Mixed vegetable list",
     language: "te",
     transcript: "ఉల్లిపాయలు kg, టమోటా, వంకాయ, బెండకాయ, carrot, cabbage",
   },
@@ -101,7 +103,6 @@ export default function App() {
   const [customCatalog, setCustomCatalog] = useState(loadCustomCatalog);
   const [dailySales, setDailySales] = useState(loadDailySales);
 
-  // Zero-database Shop Settings & IndexedDB Bill History
   const [shopSettings, setShopSettings] = useState(DEFAULT_SHOP_SETTINGS);
   const [savedBills, setSavedBills] = useState([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -110,7 +111,6 @@ export default function App() {
   const [toast, setToast] = useState(null);
   const [isExportingImage, setIsExportingImage] = useState(false);
 
-  // Active bill metadata (deduplicated across Share/Print/Complete)
   const [activeBillMeta, setActiveBillMeta] = useState(() => ({
     id: "",
     billNumber: "",
@@ -120,7 +120,7 @@ export default function App() {
   const [items, setItems] = useState([]);
   const [discount, setDiscount] = useState(0);
   const [modifyMode, setModifyMode] = useState(false);
-  const [paymentStatus, setPaymentStatus] = useState("paid"); // "paid" | "udhaar"
+  const [paymentStatus, setPaymentStatus] = useState("paid");
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [transcript, setTranscript] = useState("");
@@ -136,19 +136,16 @@ export default function App() {
   const [warning, setWarning] = useState(null);
   const [lastBillFailed, setLastBillFailed] = useState(false);
 
-  // Mayura receipt translation state
   const [showTranslation, setShowTranslation] = useState(false);
   const [isTranslating, setIsTranslating] = useState(false);
   const [translatedNames, setTranslatedNames] = useState({ lang: null, map: {} });
 
-  // Cached TTS audio state so Replay is instant when nothing changed
   const [cachedAudio, setCachedAudio] = useState(null);
   const audioRef = useRef(null);
   const audioUrlRef = useRef(null);
   const shareCardRef = useRef(null);
   const toastTimerRef = useRef(null);
 
-  // Sequential chunk transcription queue for unlimited recording duration
   const chunkQueueRef = useRef([]);
   const isTranscribingRef = useRef(false);
   const transcriptPartsRef = useRef([]);
@@ -211,10 +208,9 @@ export default function App() {
   const showToast = useCallback((message) => {
     setToast(message);
     clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => setToast(null), 3800);
+    toastTimerRef.current = setTimeout(() => setToast(null), 3600);
   }, []);
 
-  // Merge base catalog.json with scanned custom items (custom overrides matching names)
   const mergedCatalog = useMemo(() => {
     const map = new Map();
     for (const item of Array.isArray(baseCatalog) ? baseCatalog : []) {
@@ -229,7 +225,7 @@ export default function App() {
         ...(existing || {}),
         id: custom.id || `custom-${key.replace(/[^a-z0-9]+/g, "-")}`,
         name: custom.name,
-        category: existing?.category || "Scanned Rate Card",
+        category: existing?.category || "Custom",
         unit: custom.unit || "pcs",
         unit_price: Number(custom.unit_price) || 0,
         aliases: Array.isArray(existing?.aliases) ? existing.aliases : [],
@@ -253,9 +249,9 @@ export default function App() {
       if (saved && typeof saved === "object") {
         setShopSettings(saved);
       }
-      showToast("Shop & QR settings saved!");
+      showToast("Shop settings saved");
     } catch (err) {
-      const message = err?.message || "Could not save shop settings.";
+      const message = err?.message || "Could not save shop settings";
       setError(message);
       throw err;
     }
@@ -288,7 +284,6 @@ export default function App() {
 
   const currentSignature = `${grandTotal}|${language}|${missingPriceCount}`;
 
-  // Ensure active bill has a stable ID & Bill # so Share/Print/Complete never duplicate it
   const ensureActiveBillMeta = () => {
     if (activeBillMeta.id && activeBillMeta.billNumber) return activeBillMeta;
     const now = new Date();
@@ -382,7 +377,7 @@ export default function App() {
       const data = await response.json().catch(() => ({}));
       if (sessionId !== sessionIdRef.current) return;
       if (!response.ok) {
-        throw new Error(data.error || "Could not create the bill. Please tap Retry Bill.");
+        throw new Error(data.error || "Could not create the bill");
       }
 
       const nextItems = withRowIds(Array.isArray(data.items) ? data.items : []);
@@ -405,7 +400,7 @@ export default function App() {
 
       if (totals.items.length === 0) {
         setLastBillFailed(true);
-        setWarning("No items were extracted from the transcript. Tap Retry Bill to try again.");
+        setWarning("No items extracted — tap Retry to try again");
       }
 
       if (data.tts_warning) {
@@ -426,7 +421,7 @@ export default function App() {
     } catch (err) {
       if (sessionId !== sessionIdRef.current) return;
       setLastBillFailed(true);
-      setError(err.message || "Something went wrong while creating your bill.");
+      setError(err.message || "Could not create your bill");
     } finally {
       if (sessionId === sessionIdRef.current) {
         setIsProcessing(false);
@@ -461,7 +456,7 @@ export default function App() {
       const data = await response.json().catch(() => ({}));
       if (sessionId !== sessionIdRef.current) return;
       if (!response.ok) {
-        throw new Error(data.error || "Could not apply your voice edit.");
+        throw new Error(data.error || "Could not apply voice edit");
       }
 
       const nextItems = withRowIds(Array.isArray(data.items) ? data.items : []);
@@ -472,7 +467,7 @@ export default function App() {
       setModifyMode(false);
       setShowTranslation(false);
       setTranslatedNames({ lang: null, map: {} });
-      showToast("Bill updated by voice!");
+      showToast("Bill updated by voice");
 
       if (data.tts_warning) setWarning(data.tts_warning);
       if (data.audio_base64) {
@@ -486,7 +481,7 @@ export default function App() {
       }
     } catch (err) {
       if (sessionId !== sessionIdRef.current) return;
-      setError(err.message || "Could not modify bill by voice.");
+      setError(err.message || "Could not modify bill by voice");
     } finally {
       if (sessionId === sessionIdRef.current) {
         setIsProcessing(false);
@@ -503,7 +498,7 @@ export default function App() {
       setDetectedLanguage(`${demo.language || "te"}-IN`);
       requestBillFromTranscript(demo.transcript, sessionIdRef.current, demo.language || "te");
     } catch (err) {
-      setError(err?.message || "Could not run demo order.");
+      setError(err?.message || "Could not run sample order");
     }
   };
 
@@ -513,15 +508,14 @@ export default function App() {
 
     const combinedTranscript = transcriptPartsRef.current.join(" ").trim();
     if (chunkCountRef.current === 0) {
-      setError("Recording was too short. Tap or hold the mic and speak your items clearly.");
+      setError("Recording was too short. Hold or tap to speak clearly");
       setIsProcessing(false);
       return;
     }
 
     if (!combinedTranscript) {
       setError(
-        sessionErrorRef.current ||
-          "Could not hear any speech clearly. Please tap the mic and speak a bit closer."
+        sessionErrorRef.current || "Could not hear speech clearly. Try again closer to the mic"
       );
       setIsProcessing(false);
       return;
@@ -568,7 +562,7 @@ export default function App() {
           if (sessionId !== sessionIdRef.current) return;
 
           if (!response.ok) {
-            throw new Error(data.error || "Could not transcribe an audio chunk.");
+            throw new Error(data.error || "Could not transcribe audio chunk");
           }
 
           const piece = String(data.transcript || "").trim();
@@ -582,7 +576,7 @@ export default function App() {
           }
         } catch (err) {
           if (sessionId !== sessionIdRef.current) return;
-          sessionErrorRef.current = err.message || "Could not transcribe speech.";
+          sessionErrorRef.current = err.message || "Could not transcribe speech";
           setWarning(sessionErrorRef.current);
         }
       }
@@ -654,7 +648,7 @@ export default function App() {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(data.error || "Could not translate receipt right now.");
+        throw new Error(data.error || "Could not translate receipt");
       }
 
       const nextMap = {};
@@ -667,7 +661,7 @@ export default function App() {
       setShowTranslation(true);
       if (data.warning) setWarning(data.warning);
     } catch (err) {
-      setWarning(err.message || "Translation unavailable. Showing original names.");
+      setWarning(err.message || "Translation unavailable");
     } finally {
       setIsTranslating(false);
     }
@@ -695,7 +689,7 @@ export default function App() {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.audio_base64) {
-        throw new Error(data.error || "Could not replay voice total.");
+        throw new Error(data.error || "Could not replay voice total");
       }
       setCachedAudio({
         signature: currentSignature,
@@ -706,7 +700,7 @@ export default function App() {
       await playBase64Audio(data.audio_base64, data.audio_mime || "audio/wav");
     } catch (err) {
       setIsSpeaking(false);
-      setError(err.message || "Voice readout failed. Please try again.");
+      setError(err.message || "Voice readout failed");
     }
   };
 
@@ -716,7 +710,6 @@ export default function App() {
     try {
       const meta = ensureActiveBillMeta();
       await persistCurrentBillToHistory();
-      // Wait one frame so React flushes billNumber into off-screen card
       await new Promise((resolve) => requestAnimationFrame(resolve));
 
       const blob = await renderReceiptToPngBlob(shareCardRef.current);
@@ -739,14 +732,14 @@ export default function App() {
       if (result.mode === "fallback") {
         showToast(
           result.copied
-            ? "Receipt image saved & copied — paste (Ctrl+V) in WhatsApp!"
-            : "Receipt image saved — attach it in WhatsApp!"
+            ? "Receipt copied — paste (Ctrl+V) in WhatsApp"
+            : "Receipt saved — attach it in WhatsApp"
         );
       } else if (result.mode === "shared") {
-        showToast("Receipt image shared!");
+        showToast("Receipt shared");
       }
     } catch (err) {
-      showToast(err.message || "Could not generate receipt image.");
+      showToast(err.message || "Could not generate receipt image");
     } finally {
       setIsExportingImage(false);
     }
@@ -765,7 +758,7 @@ export default function App() {
       downloadBlob(blob, filename);
       showToast(`Saved ${filename}`);
     } catch (err) {
-      showToast(err.message || "Could not download receipt image.");
+      showToast(err.message || "Could not download receipt image");
     } finally {
       setIsExportingImage(false);
     }
@@ -777,7 +770,7 @@ export default function App() {
       await persistCurrentBillToHistory();
       window.print();
     } catch (err) {
-      showToast(err?.message || "Could not open print dialog.");
+      showToast(err?.message || "Could not open print dialog");
     }
   };
 
@@ -801,7 +794,6 @@ export default function App() {
     );
   };
 
-  // Smart Price Memory: auto-learn unlisted item prices entered manually by shopkeeper
   const handlePriceCommit = (item, price) => {
     const cleanName = String(item?.name || "").trim();
     const cleanPrice = Math.round((Number(price) + Number.EPSILON) * 100) / 100;
@@ -812,7 +804,8 @@ export default function App() {
 
     setCustomCatalog((prev) => {
       const map = new Map();
-      for (const entry of prev) {
+      for (const entry of Array.isArray(prev) ? prev : []) {
+        if (!entry?.name) continue;
         map.set(entry.name.toLowerCase().trim(), entry);
       }
       const existing = map.get(key);
@@ -831,13 +824,12 @@ export default function App() {
       return next;
     });
 
-    // Clear was_missing flag on the row so re-focusing doesn't re-toast unnecessarily
     setItems((prev) =>
       prev.map((row) =>
         row.id === item.id ? { ...row, was_missing: false } : row
       )
     );
-    showToast(`Saved ₹${cleanPrice} for ${cleanName} to your store catalog`);
+    showToast(`Saved ₹${cleanPrice} for ${cleanName}`);
   };
 
   const handleDeleteItem = (idx) => {
@@ -922,9 +914,9 @@ export default function App() {
     try {
       await deleteBill(id);
       setSavedBills(await getAllBills());
-      showToast("Bill deleted from history.");
+      showToast("Bill deleted");
     } catch (err) {
-      showToast(err?.message || "Could not delete bill from history.");
+      showToast(err?.message || "Could not delete bill");
     }
   };
 
@@ -932,9 +924,9 @@ export default function App() {
     try {
       await markBillPaid(id);
       setSavedBills(await getAllBills());
-      showToast("Marked as Paid!");
+      showToast("Marked as paid");
     } catch (err) {
-      showToast(err?.message || "Could not update bill status.");
+      showToast(err?.message || "Could not update bill status");
     }
   };
 
@@ -947,11 +939,11 @@ export default function App() {
         }
         showToast(
           paymentStatus === "udhaar"
-            ? `Saved to Udhaar Khata${customerName ? ` (${customerName})` : ""}!`
-            : "Bill saved to history!"
+            ? `Saved to udhaar${customerName ? ` (${customerName})` : ""}`
+            : "Bill saved"
         );
       } catch (err) {
-        setError(err?.message || "Could not save bill to local history.");
+        setError(err?.message || "Could not save bill");
       }
     }
     resetChunkSession();
@@ -993,7 +985,7 @@ export default function App() {
   });
 
   return (
-    <div className="ambient-dots min-h-screen bg-paper pb-12 transition-colors duration-200 dark:bg-zinc-950">
+    <div className="min-h-screen bg-paper pb-12 transition-colors duration-150 dark:bg-night">
       <Header
         shopName={shopSettings.shopName}
         language={language}
@@ -1005,298 +997,310 @@ export default function App() {
         onOpenSettings={() => setSettingsOpen(true)}
       />
 
-      <main className="mx-auto max-w-2xl px-4 sm:px-5">
-        {/* Hero Voice Control */}
-        <MicButton
-          isProcessing={isProcessing}
-          isTranscribingChunk={isTranscribingChunk}
-          onSessionStart={handleSessionStart}
-          onAudioChunk={handleAudioChunk}
-          onSessionStop={handleSessionStop}
-          onStateChange={handleMicStateChange}
-          onError={setError}
-        />
+      <motion.main
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.28, ease: EASE }}
+        className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:grid lg:grid-cols-[320px_minmax(0,1fr)] lg:items-start lg:gap-8 lg:py-8"
+      >
+        {/* Left Counter Rail: Voice Key, Status, Samples, Today's Ledger */}
+        <aside className="no-print space-y-4 lg:sticky lg:top-20">
+          <div className="rounded-xl border hairline bg-sheet px-5 pb-5 dark:bg-nightCard">
+            <MicButton
+              isProcessing={isProcessing}
+              isTranscribingChunk={isTranscribingChunk}
+              modifyMode={modifyMode}
+              onSessionStart={handleSessionStart}
+              onAudioChunk={handleAudioChunk}
+              onSessionStop={handleSessionStop}
+              onStateChange={handleMicStateChange}
+              onError={setError}
+            />
 
-        {/* Modify-by-Voice active indicator */}
-        {modifyMode && !recordingState.isRecording && !isProcessing && (
-          <div className="no-print mb-2 flex justify-center">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-[11px] font-bold text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-200">
-              <Mic className="h-3 w-3" />
-              Modify mode active — speak edits (e.g. &ldquo;remove milk&rdquo;, &ldquo;make rice 3 kg&rdquo;)
-            </span>
+            <StatusIsland
+              isRecording={recordingState.isRecording}
+              elapsed={recordingState.elapsed}
+              isTranscribingChunk={isTranscribingChunk}
+              isProcessing={isProcessing}
+              transcript={transcript}
+              detectedLanguage={detectedLanguage}
+              error={error}
+              warning={warning}
+              canRetryBill={canRetryBill}
+              onRetryBill={handleRetryBill}
+              onDismissError={() => setError(null)}
+              onDismissWarning={() => setWarning(null)}
+            />
           </div>
-        )}
 
-        {/* One-Click "Try Demo" Chips for Judges without a Mic */}
-        {!recordingState.isRecording && !isProcessing && !modifyMode && (
-          <div className="no-print mb-3 flex flex-wrap items-center justify-center gap-1.5">
-            {DEMO_ORDERS.map((demo) => (
-              <motion.button
-                key={demo.id}
-                type="button"
-                whileTap={{ scale: 0.96 }}
-                onClick={() => handleRunDemoOrder(demo)}
-                className="inline-flex items-center gap-1 rounded-full border border-stone-200/90 bg-white/90 px-3 py-1 text-[11px] font-semibold text-zinc-700 shadow-sm transition-colors hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 dark:border-zinc-800 dark:bg-zinc-900/90 dark:text-zinc-300 dark:hover:border-emerald-500/40 dark:hover:bg-emerald-950/40 dark:hover:text-emerald-300"
-              >
-                <Sparkles className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
-                <span>{demo.label}</span>
-              </motion.button>
-            ))}
-          </div>
-        )}
-
-        {/* Kokonut UI Dynamic Status Island */}
-        <StatusIsland
-          isRecording={recordingState.isRecording}
-          elapsed={recordingState.elapsed}
-          isTranscribingChunk={isTranscribingChunk}
-          isProcessing={isProcessing}
-          transcript={transcript}
-          detectedLanguage={detectedLanguage}
-          error={error}
-          warning={warning}
-          canRetryBill={canRetryBill}
-          onRetryBill={handleRetryBill}
-          onDismissError={() => setError(null)}
-          onDismissWarning={() => setWarning(null)}
-        />
-
-        {/* Subtle Today's Sales Counter */}
-        <div className="no-print mb-3 flex justify-center">
-          <div className="inline-flex items-center gap-2 rounded-full border border-stone-200/80 bg-white/80 px-3 py-1 text-[11px] font-semibold text-zinc-600 backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/75 dark:text-zinc-300">
-            <TrendingUp className="h-3 w-3 text-emerald-700 dark:text-emerald-400" />
-            <span>Today&apos;s Bills: {dailySales.bills}</span>
-            <span className="text-stone-300 dark:text-zinc-700">|</span>
-            <span className="tabular-nums text-zinc-900 dark:text-zinc-100">
-              Total Sales: {formatINR(dailySales.total)}
-            </span>
-          </div>
-        </div>
-
-        {/* Kokonut-Styled Single-Column Receipt Card */}
-        <section className="print-receipt overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-card transition-colors duration-200 dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-card-dark">
-          <ReceiptTable
-            items={computedItems}
-            shopName={shopSettings.shopName}
-            billNumber={activeBillMeta.billNumber}
-            language={language}
-            showTranslation={showTranslation}
-            isTranslating={isTranslating}
-            modifyMode={modifyMode}
-            onToggleModifyMode={() => setModifyMode((prev) => !prev)}
-            onToggleTranslate={handleToggleTranslate}
-            canRetryBill={canRetryBill}
-            onRetryBill={handleRetryBill}
-            onUpdateQty={handleUpdateQty}
-            onUpdatePrice={handleUpdatePrice}
-            onPriceCommit={handlePriceCommit}
-            onDeleteItem={handleDeleteItem}
-          />
-
-          {/* Grand Total & Action Footer */}
-          <div className="border-t-2 border-dashed border-stone-300/90 bg-stone-50/75 px-4 py-4 transition-colors dark:border-zinc-800 dark:bg-zinc-950/60 sm:px-5">
-            {discount > 0 && (
-              <div className="mb-2 flex items-center justify-between text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                <span>Subtotal {formatINR(subtotal)} − Discount</span>
-                <span className="tabular-nums">- {formatINR(discount)}</span>
-              </div>
-            )}
-            <div className="flex items-end justify-between gap-4">
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                  Grand Total
-                </p>
-                <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                  {computedItems.length}{" "}
-                  {computedItems.length === 1 ? "item" : "items"}
-                  {missingPriceCount > 0 && (
-                    <span className="ml-1.5 font-semibold text-amber-700 dark:text-amber-400">
-                      · {missingPriceCount} price needed
+          {/* Sample Orders */}
+          {!recordingState.isRecording && !isProcessing && !modifyMode && (
+            <div className="rounded-xl border hairline bg-sheet p-4 dark:bg-nightCard">
+              <p className="mb-2 text-xs text-inkMuted dark:text-chalkMuted">
+                Try a sample order
+              </p>
+              <div className="divide-y hairline">
+                {DEMO_ORDERS.map((demo) => (
+                  <button
+                    key={demo.id}
+                    type="button"
+                    onClick={() => handleRunDemoOrder(demo)}
+                    className="flex h-10 w-full items-center justify-between gap-3 text-left text-xs transition-colors duration-150 hover:text-accent dark:hover:text-accentDark"
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <span className="w-6 shrink-0 font-mono text-xs text-inkMuted dark:text-chalkMuted">
+                        {demo.code}
+                      </span>
+                      <span className="truncate font-medium text-ink dark:text-chalk">
+                        {demo.label}
+                      </span>
                     </span>
-                  )}
-                </p>
+                    <ArrowUpRight className="h-4 w-4 shrink-0 text-inkMuted dark:text-chalkMuted" strokeWidth={1.5} />
+                  </button>
+                ))}
               </div>
-              <motion.p
-                key={grandTotal}
-                initial={{ scale: 0.96, opacity: 0.8 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={{ duration: 0.16 }}
-                className="text-3xl font-extrabold tracking-tight tabular-nums text-zinc-900 dark:text-zinc-50"
-              >
-                {formatINR(grandTotal)}
-              </motion.p>
             </div>
+          )}
 
-            {/* Print-only Payment QR Block */}
-            {computedItems.length > 0 && grandTotal > 0 && (
-              <div className="print-only mt-4 hidden text-center">
-                <div className="inline-flex flex-col items-center rounded-xl border border-zinc-300 p-3">
-                  <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider">
-                    Scan to Pay
-                  </p>
-                  {useCustomQr ? (
-                    <img
-                      src={shopSettings.customQrDataUrl}
-                      alt="Shop Payment QR"
-                      className="h-32 w-32 object-contain"
-                    />
-                  ) : (
-                    <QRCodeSVG value={printUpiUri} size={120} level="M" />
-                  )}
-                  <p className="mt-1.5 text-[11px] font-semibold">
-                    {useCustomQr ? shopSettings.shopName : shopSettings.upiId}
-                  </p>
-                </div>
-                <p className="mt-2 text-[10px] text-zinc-500">
-                  Thank you for shopping! • Powered by VoiceBill
-                </p>
-              </div>
-            )}
-
-            {/* Paid / Udhaar Toggle & Inline Customer Fields */}
-            {computedItems.length > 0 && (
-              <div className="no-print mt-4 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                    Payment Status
-                  </span>
-                  <div className="flex rounded-full border border-stone-200 bg-white p-0.5 dark:border-zinc-700 dark:bg-zinc-900">
-                    <button
-                      type="button"
-                      onClick={() => setPaymentStatus("paid")}
-                      className={`rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
-                        paymentStatus === "paid"
-                          ? "bg-emerald-700 text-white dark:bg-emerald-600"
-                          : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400"
-                      }`}
-                    >
-                      Paid
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPaymentStatus("udhaar")}
-                      className={`rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
-                        paymentStatus === "udhaar"
-                          ? "bg-amber-500 text-white"
-                          : "text-zinc-500 hover:text-amber-700 dark:text-zinc-400"
-                      }`}
-                    >
-                      Udhaar
-                    </button>
-                  </div>
-                </div>
-
-                {paymentStatus === "udhaar" && (
-                  <div className="grid grid-cols-1 gap-2 rounded-xl border border-amber-200 bg-amber-50/70 p-2.5 dark:border-amber-500/30 dark:bg-amber-950/25 sm:grid-cols-2">
-                    <input
-                      type="text"
-                      value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
-                      placeholder="Customer Name"
-                      className="rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-900 focus:border-amber-500 focus:outline-none dark:border-amber-500/40 dark:bg-zinc-950 dark:text-zinc-100"
-                    />
-                    <input
-                      type="tel"
-                      value={customerPhone}
-                      onChange={(e) => setCustomerPhone(e.target.value)}
-                      placeholder="Phone (optional, 10-digit)"
-                      className="rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-900 focus:border-amber-500 focus:outline-none dark:border-amber-500/40 dark:bg-zinc-950 dark:text-zinc-100"
-                    />
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Primary Row: Replay Voice Total + Complete & New Bill */}
-            <div className="no-print mt-3 grid grid-cols-2 gap-2">
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.97 }}
-                disabled={computedItems.length === 0 || isSpeaking}
-                onClick={handleReplayVoiceTotal}
-                className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-45 dark:bg-emerald-600 dark:hover:bg-emerald-500 sm:text-sm"
-              >
-                {isSpeaking ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Volume2 className="h-4 w-4" />
-                )}
-                <span>Replay Voice Total</span>
-              </motion.button>
-
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.97 }}
-                disabled={computedItems.length === 0 && !transcript && !error}
-                onClick={handleCompleteAndNewBill}
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-xs font-bold text-zinc-800 transition-colors hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-45 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-emerald-500/40 dark:hover:bg-emerald-950/40 dark:hover:text-emerald-300 sm:text-sm"
-              >
-                <CheckCircle2 className="h-4 w-4" />
-                <span>Complete &amp; New Bill</span>
-              </motion.button>
+          {/* Today's Ledger Figures */}
+          <div className="grid grid-cols-2 divide-x hairline rounded-xl border hairline bg-sheet dark:bg-nightCard">
+            <div className="px-4 py-3.5">
+              <p className="text-xs text-inkMuted dark:text-chalkMuted">
+                Today&apos;s bills
+              </p>
+              <p className="mt-1 font-mono text-xl font-medium tabular-nums text-ink dark:text-chalk">
+                {dailySales.bills}
+              </p>
             </div>
-
-            {/* Secondary Row: Show QR + Share on WhatsApp + Download Image + Print */}
-            <div className="no-print mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.97 }}
-                disabled={computedItems.length === 0 || grandTotal <= 0}
-                onClick={() => setUpiModalOpen(true)}
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-xs font-semibold text-zinc-700 transition-colors hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-45 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
-              >
-                <QrCode className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
-                <span>Show QR</span>
-              </motion.button>
-
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.97 }}
-                disabled={computedItems.length === 0 || isExportingImage}
-                onClick={handleShareWhatsAppImage}
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-xs font-semibold text-zinc-700 transition-colors hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 disabled:cursor-not-allowed disabled:opacity-45 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-emerald-500/40 dark:hover:bg-emerald-950/40"
-              >
-                <MessageCircle className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>WhatsApp</span>
-              </motion.button>
-
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.97 }}
-                disabled={computedItems.length === 0 || isExportingImage}
-                onClick={handleDownloadReceiptImage}
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-xs font-semibold text-zinc-700 transition-colors hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-45 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>Save PNG</span>
-              </motion.button>
-
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.97 }}
-                disabled={computedItems.length === 0}
-                onClick={handlePrintBill}
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-xs font-semibold text-zinc-700 transition-colors hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-45 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
-              >
-                <Printer className="h-3.5 w-3.5" />
-                <span>Print</span>
-              </motion.button>
+            <div className="px-4 py-3.5">
+              <p className="text-xs text-inkMuted dark:text-chalkMuted">
+                Today&apos;s sales
+              </p>
+              <p className="mt-1 font-mono text-xl font-medium tabular-nums text-ink dark:text-chalk">
+                {formatINR(dailySales.total)}
+              </p>
             </div>
           </div>
-        </section>
+        </aside>
 
-        {/* Collapsible Store Price List Drawer with Document AI Scanner */}
-        <CatalogDrawer
-          catalog={mergedCatalog}
-          apiBase={API_BASE}
-          language={language}
-          onQuickAdd={handleQuickAdd}
-          onAddScannedItems={handleAddScannedItems}
-          onRemoveCustomItem={handleRemoveCustomItem}
-        />
-      </main>
+        {/* Right Primary Workspace: Memo-Pad Receipt Sheet + Catalog */}
+        <div className="mt-6 space-y-4 lg:mt-0">
+          <section className="print-receipt overflow-hidden rounded-xl border hairline bg-sheet shadow-ledger dark:bg-nightCard dark:shadow-none">
+            <div className="receipt-edge h-px w-full no-print" aria-hidden="true" />
+            <ReceiptTable
+              items={computedItems}
+              shopName={shopSettings.shopName}
+              billNumber={activeBillMeta.billNumber}
+              language={language}
+              showTranslation={showTranslation}
+              isTranslating={isTranslating}
+              modifyMode={modifyMode}
+              onToggleModifyMode={() => setModifyMode((prev) => !prev)}
+              onToggleTranslate={handleToggleTranslate}
+              canRetryBill={canRetryBill}
+              onRetryBill={handleRetryBill}
+              onUpdateQty={handleUpdateQty}
+              onUpdatePrice={handleUpdatePrice}
+              onPriceCommit={handlePriceCommit}
+              onDeleteItem={handleDeleteItem}
+            />
 
-      {/* Off-screen always-light thermal receipt card for html-to-image PNG capture */}
+            {/* Totals & Actions */}
+            <div className="border-t border-dashed hairline-strong bg-paper/60 px-5 py-5 dark:bg-night/40">
+              {discount > 0 && (
+                <div className="mb-2 flex items-center justify-between text-xs text-inkSecondary dark:text-chalkSecondary">
+                  <span className="font-mono tabular-nums">
+                    Subtotal {formatINR(subtotal)}
+                  </span>
+                  <span className="font-mono tabular-nums text-positive">
+                    Discount - {formatINR(discount)}
+                  </span>
+                </div>
+              )}
+
+              <div className="flex items-end justify-between gap-4">
+                <div>
+                  <p className="text-xs text-inkMuted dark:text-chalkMuted">
+                    Grand total
+                  </p>
+                  <p className="mt-0.5 font-mono text-xs tabular-nums text-inkSecondary dark:text-chalkSecondary">
+                    {computedItems.length}{" "}
+                    {computedItems.length === 1 ? "item" : "items"}
+                    {missingPriceCount > 0 && (
+                      <span className="ml-2 font-sans text-pending dark:text-pendingDark">
+                        {missingPriceCount} price needed
+                      </span>
+                    )}
+                  </p>
+                </div>
+                <p className="font-mono text-3xl font-medium leading-none tabular-nums text-ink dark:text-chalk">
+                  {formatINR(grandTotal)}
+                </p>
+              </div>
+
+              {/* Print-only Payment QR */}
+              {computedItems.length > 0 && grandTotal > 0 && (
+                <div className="print-only mt-5 hidden text-center">
+                  <div className="inline-flex flex-col items-center rounded-lg border hairline p-3">
+                    <p className="mb-2 text-xs">Scan to pay</p>
+                    {useCustomQr ? (
+                      <img
+                        src={shopSettings.customQrDataUrl}
+                        alt="Shop Payment QR"
+                        className="h-32 w-32 object-contain"
+                      />
+                    ) : (
+                      <QRCodeSVG value={printUpiUri} size={120} level="M" />
+                    )}
+                    <p className="mt-2 font-mono text-xs">
+                      {useCustomQr ? shopSettings.shopName : shopSettings.upiId}
+                    </p>
+                  </div>
+                  <p className="mt-2 text-xs text-inkMuted">
+                    Thank you for visiting · VoiceBill
+                  </p>
+                </div>
+              )}
+
+              {/* Payment Status Toggle */}
+              {computedItems.length > 0 && (
+                <div className="no-print mt-5 space-y-2 border-t hairline pt-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs text-inkMuted dark:text-chalkMuted">
+                      Payment status
+                    </span>
+                    <div className="flex rounded-lg border hairline bg-well/60 p-0.5 dark:bg-nightWell/60">
+                      <button
+                        type="button"
+                        onClick={() => setPaymentStatus("paid")}
+                        className={`h-7 rounded-md px-3 text-xs font-medium transition-colors duration-150 ${
+                          paymentStatus === "paid"
+                            ? "bg-sheet text-ink shadow-sm dark:bg-nightCard dark:text-chalk"
+                            : "text-inkMuted hover:text-ink dark:text-chalkMuted dark:hover:text-chalk"
+                        }`}
+                      >
+                        Paid
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPaymentStatus("udhaar")}
+                        className={`h-7 rounded-md px-3 text-xs font-medium transition-colors duration-150 ${
+                          paymentStatus === "udhaar"
+                            ? "bg-sheet text-pending shadow-sm dark:bg-nightCard dark:text-pendingDark"
+                            : "text-inkMuted hover:text-ink dark:text-chalkMuted dark:hover:text-chalk"
+                        }`}
+                      >
+                        Udhaar
+                      </button>
+                    </div>
+                  </div>
+
+                  {paymentStatus === "udhaar" && (
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <input
+                        type="text"
+                        value={customerName}
+                        onChange={(e) => setCustomerName(e.target.value)}
+                        placeholder="Customer name"
+                        className="h-9 rounded-lg border border-pending/40 bg-sheet px-3 text-xs text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-pending/30 dark:bg-night dark:text-chalk"
+                      />
+                      <input
+                        type="tel"
+                        value={customerPhone}
+                        onChange={(e) => setCustomerPhone(e.target.value)}
+                        placeholder="10-digit phone (optional)"
+                        className="h-9 rounded-lg border border-pending/40 bg-sheet px-3 font-mono text-xs text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-pending/30 dark:bg-night dark:text-chalk"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Primary Actions */}
+              <div className="no-print mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  disabled={computedItems.length === 0 || isSpeaking}
+                  onClick={handleReplayVoiceTotal}
+                  className="flex h-10 items-center justify-center gap-2 rounded-lg bg-accent px-4 text-xs font-medium text-sheet transition-colors duration-150 hover:bg-accentHover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-chalk dark:text-night dark:hover:bg-chalk/90"
+                  style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.12)" }}
+                >
+                  {isSpeaking ? (
+                    <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
+                  ) : (
+                    <Volume2 className="h-4 w-4" strokeWidth={1.5} />
+                  )}
+                  <span>Replay voice total</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={computedItems.length === 0 && !transcript && !error}
+                  onClick={handleCompleteAndNewBill}
+                  className="flex h-10 items-center justify-center gap-2 rounded-lg border hairline-strong bg-sheet px-4 text-xs font-medium text-ink transition-colors duration-150 hover:bg-well active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-nightCard dark:text-chalk dark:hover:bg-nightWell"
+                >
+                  <Check className="h-4 w-4 text-inkMuted dark:text-chalkMuted" strokeWidth={1.5} />
+                  <span>Complete and new bill</span>
+                </button>
+              </div>
+
+              {/* Secondary Receipt Actions */}
+              <div className="no-print mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <button
+                  type="button"
+                  disabled={computedItems.length === 0 || grandTotal <= 0}
+                  onClick={() => setUpiModalOpen(true)}
+                  className="flex h-9 items-center justify-center gap-1.5 rounded-lg border hairline bg-sheet px-2.5 text-xs font-medium text-inkSecondary transition-colors duration-150 hover:bg-well hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 dark:bg-nightCard dark:text-chalkSecondary dark:hover:bg-nightWell dark:hover:text-chalk"
+                >
+                  <QrCode className="h-4 w-4 text-inkMuted dark:text-chalkMuted" strokeWidth={1.5} />
+                  <span>Show QR</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={computedItems.length === 0 || isExportingImage}
+                  onClick={handleShareWhatsAppImage}
+                  className="flex h-9 items-center justify-center gap-1.5 rounded-lg border hairline bg-sheet px-2.5 text-xs font-medium text-inkSecondary transition-colors duration-150 hover:bg-well hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 dark:bg-nightCard dark:text-chalkSecondary dark:hover:bg-nightWell dark:hover:text-chalk"
+                >
+                  <MessageCircle className="h-4 w-4 text-inkMuted dark:text-chalkMuted" strokeWidth={1.5} />
+                  <span>WhatsApp</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={computedItems.length === 0 || isExportingImage}
+                  onClick={handleDownloadReceiptImage}
+                  className="flex h-9 items-center justify-center gap-1.5 rounded-lg border hairline bg-sheet px-2.5 text-xs font-medium text-inkSecondary transition-colors duration-150 hover:bg-well hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 dark:bg-nightCard dark:text-chalkSecondary dark:hover:bg-nightWell dark:hover:text-chalk"
+                >
+                  <Download className="h-4 w-4 text-inkMuted dark:text-chalkMuted" strokeWidth={1.5} />
+                  <span>Save PNG</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={computedItems.length === 0}
+                  onClick={handlePrintBill}
+                  className="flex h-9 items-center justify-center gap-1.5 rounded-lg border hairline bg-sheet px-2.5 text-xs font-medium text-inkSecondary transition-colors duration-150 hover:bg-well hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 dark:bg-nightCard dark:text-chalkSecondary dark:hover:bg-nightWell dark:hover:text-chalk"
+                >
+                  <Printer className="h-4 w-4 text-inkMuted dark:text-chalkMuted" strokeWidth={1.5} />
+                  <span>Print</span>
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <CatalogDrawer
+            catalog={mergedCatalog}
+            apiBase={API_BASE}
+            language={language}
+            onQuickAdd={handleQuickAdd}
+            onAddScannedItems={handleAddScannedItems}
+            onRemoveCustomItem={handleRemoveCustomItem}
+          />
+        </div>
+      </motion.main>
+
+      {/* Off-screen thermal receipt card for PNG capture */}
       <div
         aria-hidden="true"
         className="no-print pointer-events-none fixed -left-[9999px] top-0"
@@ -1315,7 +1319,6 @@ export default function App() {
         />
       </div>
 
-      {/* Modals & Drawers */}
       <UpiQrModal
         open={upiModalOpen}
         onClose={() => setUpiModalOpen(false)}
@@ -1341,15 +1344,15 @@ export default function App() {
         onToast={showToast}
       />
 
-      {/* Toast Notification */}
       <AnimatePresence>
         {toast && (
           <motion.div
             role="status"
-            initial={{ opacity: 0, y: 20, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 12, scale: 0.96 }}
-            className="no-print fixed bottom-5 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-full bg-zinc-900 px-4 py-2 text-xs font-semibold text-white shadow-xl dark:bg-emerald-600"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+            transition={{ duration: 0.18, ease: EASE }}
+            className="no-print fixed bottom-6 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-lg bg-ink px-4 py-2 text-xs font-medium text-sheet shadow-popover dark:bg-chalk dark:text-night dark:shadow-none"
           >
             {toast}
           </motion.div>

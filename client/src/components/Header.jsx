@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { motion, AnimatePresence } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   Check,
   ChevronDown,
@@ -13,8 +13,10 @@ import {
 import { cn } from "../lib/utils.js";
 import { LANGUAGE_OPTIONS, getLanguageOption } from "../utils/format.js";
 
+const EASE = [0.22, 1, 0.36, 1];
+
 export default function Header({
-  shopName = "VoiceBill",
+  shopName = "VoiceBill Kirana",
   language,
   onLanguageChange,
   theme,
@@ -45,56 +47,58 @@ export default function Header({
     };
   }, []);
 
+  const showCustomShop =
+    shopName && shopName !== "VoiceBill Kirana" && shopName !== "VoiceBill";
+
   return (
-    <header className="no-print sticky top-0 z-30 border-b border-stone-200/70 bg-paper/80 backdrop-blur-xl transition-colors duration-200 dark:border-zinc-800/80 dark:bg-zinc-950/80">
-      <div className="mx-auto flex max-w-2xl items-center justify-between gap-2 px-4 py-3 sm:px-5">
-        {/* Brand */}
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-600 to-emerald-800 text-white shadow-sm ring-1 ring-emerald-500/20">
-            <ReceiptText className="h-[18px] w-[18px]" strokeWidth={2.2} />
+    <header className="no-print sticky top-0 z-30 border-b hairline bg-paper transition-colors duration-150 dark:bg-night">
+      <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
+        {/* Flat Wordmark */}
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent text-sheet dark:bg-chalk dark:text-night">
+            <ReceiptText className="h-4 w-4" strokeWidth={1.6} />
           </div>
-          <div className="min-w-0">
-            <h1 className="truncate text-[17px] font-extrabold leading-none tracking-tight text-zinc-900 dark:text-zinc-50">
+          <div className="flex min-w-0 items-baseline gap-2.5">
+            <h1 className="shrink-0 text-base font-semibold leading-none text-ink dark:text-chalk">
               VoiceBill
             </h1>
-            <p className="mt-0.5 max-w-[110px] truncate text-[10.5px] font-medium leading-none text-zinc-500 dark:text-zinc-400 sm:max-w-[180px]">
-              {shopName && shopName !== "VoiceBill Kirana" ? shopName : "Voice Kirana Billing"}
-            </p>
+            <span className="hidden truncate text-xs text-inkMuted dark:text-chalkMuted sm:inline">
+              {showCustomShop ? shopName : "Counter billing"}
+            </span>
           </div>
         </div>
 
-        {/* Right Controls: History + Settings + 11-Language Dropdown + Theme Toggle */}
-        <div className="flex items-center gap-1.5">
+        {/* Quiet Utility Controls */}
+        <div className="flex items-center gap-2">
           {onOpenHistory && (
-            <motion.button
+            <button
               type="button"
-              whileTap={{ scale: 0.9 }}
               onClick={onOpenHistory}
               aria-label="Open bill history"
-              title="Bill History"
-              className="relative flex h-8 w-8 items-center justify-center rounded-full border border-stone-200/90 bg-white/90 text-zinc-700 shadow-sm transition-colors hover:bg-stone-100 dark:border-zinc-800 dark:bg-zinc-900/90 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              className="flex h-8 items-center gap-2 rounded-lg border hairline bg-sheet px-2.5 text-xs font-medium text-inkSecondary transition-colors duration-150 hover:bg-well hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 dark:bg-nightCard dark:text-chalkSecondary dark:hover:bg-nightWell dark:hover:text-chalk"
             >
-              <History className="h-3.5 w-3.5" />
+              <History className="h-4 w-4 text-inkMuted dark:text-chalkMuted" strokeWidth={1.5} />
+              <span className="hidden sm:inline">History</span>
               {historyCount > 0 && (
-                <span className="absolute -right-0.5 -top-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-emerald-700 px-1 text-[9px] font-bold text-white dark:bg-emerald-500">
+                <span className="font-mono text-xs tabular-nums text-inkMuted dark:text-chalkMuted">
                   {historyCount > 99 ? "99+" : historyCount}
                 </span>
               )}
-            </motion.button>
+            </button>
           )}
 
           {onOpenSettings && (
-            <motion.button
+            <button
               type="button"
-              whileTap={{ scale: 0.9 }}
               onClick={onOpenSettings}
               aria-label="Open shop and QR settings"
-              title="Shop & QR Settings"
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-stone-200/90 bg-white/90 text-zinc-700 shadow-sm transition-colors hover:bg-stone-100 dark:border-zinc-800 dark:bg-zinc-900/90 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              title="Shop and QR settings"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border hairline bg-sheet text-inkMuted transition-colors duration-150 hover:bg-well hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 dark:bg-nightCard dark:text-chalkMuted dark:hover:bg-nightWell dark:hover:text-chalk"
             >
-              <Settings2 className="h-3.5 w-3.5" />
-            </motion.button>
+              <Settings2 className="h-4 w-4" strokeWidth={1.5} />
+            </button>
           )}
+
           <div ref={menuRef} className="relative">
             <button
               type="button"
@@ -102,15 +106,16 @@ export default function Header({
               aria-haspopup="listbox"
               aria-expanded={menuOpen}
               aria-label="Select voice and translation language"
-              className="flex items-center gap-1.5 rounded-full border border-stone-200/90 bg-white/95 px-3 py-1.5 text-xs font-semibold text-zinc-800 shadow-sm transition-colors hover:bg-stone-100 dark:border-zinc-800 dark:bg-zinc-900/95 dark:text-zinc-100 dark:hover:bg-zinc-800"
+              className="flex h-8 items-center gap-2 rounded-lg border hairline bg-sheet px-2.5 text-xs font-medium text-ink transition-colors duration-150 hover:bg-well focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 dark:bg-nightCard dark:text-chalk dark:hover:bg-nightWell"
             >
-              <Globe className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
-              <span className="max-w-[68px] truncate sm:max-w-none">{currentLang.label}</span>
+              <Globe className="h-4 w-4 text-inkMuted dark:text-chalkMuted" strokeWidth={1.5} />
+              <span className="max-w-20 truncate sm:max-w-none">{currentLang?.label}</span>
               <ChevronDown
                 className={cn(
-                  "h-3.5 w-3.5 text-zinc-400 transition-transform duration-200",
+                  "h-4 w-4 text-inkMuted transition-transform duration-150 dark:text-chalkMuted",
                   menuOpen && "rotate-180"
                 )}
+                strokeWidth={1.5}
               />
             </button>
 
@@ -119,11 +124,11 @@ export default function Header({
                 <motion.ul
                   role="listbox"
                   aria-label="Supported languages"
-                  initial={{ opacity: 0, y: 6, scale: 0.96 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 6, scale: 0.96 }}
-                  transition={{ type: "spring", stiffness: 450, damping: 30 }}
-                  className="absolute right-0 mt-2 max-h-80 w-48 overflow-y-auto rounded-2xl border border-stone-200/90 bg-white/95 p-1.5 shadow-xl backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-900/95"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 4 }}
+                  transition={{ duration: 0.16, ease: EASE }}
+                  className="absolute right-0 mt-2 max-h-80 w-48 overflow-y-auto rounded-xl border hairline bg-sheet p-1.5 shadow-popover dark:bg-nightCard dark:shadow-none"
                 >
                   {LANGUAGE_OPTIONS.map((opt) => {
                     const active = opt.key === language;
@@ -132,25 +137,30 @@ export default function Header({
                         <button
                           type="button"
                           onClick={() => {
-                            onLanguageChange(opt.key);
+                            onLanguageChange?.(opt.key);
                             setMenuOpen(false);
                           }}
                           className={cn(
-                            "flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs transition-colors",
+                            "flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition-colors duration-150",
                             active
-                              ? "bg-emerald-50 font-bold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300"
-                              : "font-medium text-zinc-700 hover:bg-stone-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                              ? "bg-well font-medium text-ink dark:bg-nightWell dark:text-chalk"
+                              : "font-normal text-inkSecondary hover:bg-well/70 hover:text-ink dark:text-chalkSecondary dark:hover:bg-nightWell/70 dark:hover:text-chalk"
                           )}
                         >
                           <span className="flex flex-col">
                             <span>{opt.label}</span>
                             {opt.label !== opt.name && (
-                              <span className="text-[10px] font-normal text-zinc-400 dark:text-zinc-500">
+                              <span className="text-xs text-inkMuted dark:text-chalkMuted">
                                 {opt.name}
                               </span>
                             )}
                           </span>
-                          {active && <Check className="h-3.5 w-3.5 shrink-0" />}
+                          {active && (
+                            <Check
+                              className="h-4 w-4 shrink-0 text-accent dark:text-accentDark"
+                              strokeWidth={1.5}
+                            />
+                          )}
                         </button>
                       </li>
                     );
@@ -160,37 +170,18 @@ export default function Header({
             </AnimatePresence>
           </div>
 
-          <motion.button
+          <button
             type="button"
-            whileTap={{ scale: 0.9 }}
             onClick={onToggleTheme}
             aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-stone-200/90 bg-white/90 text-zinc-700 shadow-sm transition-colors hover:bg-stone-100 dark:border-zinc-800 dark:bg-zinc-900/90 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border hairline bg-sheet text-inkMuted transition-colors duration-150 hover:bg-well hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 dark:bg-nightCard dark:text-chalkMuted dark:hover:bg-nightWell dark:hover:text-chalk"
           >
-            <AnimatePresence mode="wait" initial={false}>
-              {isDark ? (
-                <motion.span
-                  key="sun"
-                  initial={{ rotate: -60, opacity: 0, scale: 0.7 }}
-                  animate={{ rotate: 0, opacity: 1, scale: 1 }}
-                  exit={{ rotate: 60, opacity: 0, scale: 0.7 }}
-                  transition={{ duration: 0.16 }}
-                >
-                  <Sun className="h-4 w-4 text-amber-400" />
-                </motion.span>
-              ) : (
-                <motion.span
-                  key="moon"
-                  initial={{ rotate: 60, opacity: 0, scale: 0.7 }}
-                  animate={{ rotate: 0, opacity: 1, scale: 1 }}
-                  exit={{ rotate: -60, opacity: 0, scale: 0.7 }}
-                  transition={{ duration: 0.16 }}
-                >
-                  <Moon className="h-4 w-4" />
-                </motion.span>
-              )}
-            </AnimatePresence>
-          </motion.button>
+            {isDark ? (
+              <Sun className="h-4 w-4" strokeWidth={1.5} />
+            ) : (
+              <Moon className="h-4 w-4" strokeWidth={1.5} />
+            )}
+          </button>
         </div>
       </div>
     </header>

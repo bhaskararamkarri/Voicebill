@@ -1,4 +1,5 @@
 import { Component } from "react";
+import { AlertCircle } from "lucide-react";
 
 export default class ErrorBoundary extends Component {
   constructor(props) {
@@ -35,34 +36,34 @@ export default class ErrorBoundary extends Component {
     }
 
     const message =
-      this.state.error?.message || "An unexpected error occurred in the UI.";
+      this.state.error?.message || "An unexpected error occurred";
 
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F7F6F2] p-5 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
-        <div className="w-full max-w-sm rounded-3xl border border-stone-200 bg-white p-6 text-center shadow-xl dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400">
-            <span className="text-xl font-black">!</span>
+      <div className="flex min-h-screen items-center justify-center bg-paper p-6 text-ink dark:bg-night dark:text-chalk">
+        <div className="w-full max-w-sm rounded-2xl border hairline bg-sheet p-6 dark:bg-nightCard">
+          <div className="flex items-center gap-2.5 text-negative">
+            <AlertCircle className="h-5 w-5" strokeWidth={1.5} />
+            <h1 className="text-base font-medium text-ink dark:text-chalk">
+              Screen could not render
+            </h1>
           </div>
-          <h1 className="mt-4 text-lg font-extrabold tracking-tight">
-            Something went wrong
-          </h1>
-          <p className="mt-1.5 break-words text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+          <p className="mt-2 break-words font-mono text-xs leading-relaxed text-inkSecondary dark:text-chalkSecondary">
             {message}
           </p>
           <div className="mt-5 flex flex-col gap-2">
             <button
               type="button"
               onClick={this.handleReload}
-              className="w-full rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+              className="h-10 w-full rounded-lg bg-accent px-4 text-sm font-medium text-sheet hover:bg-accentHover dark:bg-chalk dark:text-night"
             >
               Reload VoiceBill
             </button>
             <button
               type="button"
               onClick={this.handleResetAndReload}
-              className="w-full rounded-xl border border-stone-200 bg-stone-50 px-4 py-2 text-xs font-semibold text-zinc-700 transition-colors hover:bg-stone-100 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              className="h-9 w-full rounded-lg border hairline bg-paper px-4 text-xs font-medium text-inkSecondary hover:bg-well hover:text-ink dark:bg-night dark:text-chalkSecondary dark:hover:bg-nightWell dark:hover:text-chalk"
             >
-              Clear cached settings &amp; reload
+              Clear cached settings and reload
             </button>
           </div>
         </div>

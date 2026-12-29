@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowLeft,
-  CheckCircle2,
+  Check,
   Download,
   FileSpreadsheet,
   History,
@@ -28,6 +28,8 @@ import {
   shareReceiptImage,
 } from "../utils/receiptImage.js";
 
+const EASE = [0.22, 1, 0.36, 1];
+
 export default function BillHistoryDrawer({
   open,
   onClose,
@@ -38,7 +40,7 @@ export default function BillHistoryDrawer({
   onToast,
 }) {
   const safeBills = useMemo(() => (Array.isArray(bills) ? bills.filter(Boolean) : []), [bills]);
-  const [filterTab, setFilterTab] = useState("all"); // "all" | "udhaar"
+  const [filterTab, setFilterTab] = useState("all");
   const [selectedMonth, setSelectedMonth] = useState("all");
   const [query, setQuery] = useState("");
   const [activeBill, setActiveBill] = useState(null);
@@ -93,13 +95,13 @@ export default function BillHistoryDrawer({
       const shopName = bill.shopName || shopSettings?.shopName || "VoiceBill Kirana";
       const lines = [
         `Namaste${bill.customerName ? ` ${bill.customerName}` : ""},`,
-        `Gentle payment reminder from *${shopName}*.`,
-        `Bill #${bill.billNumber || ""} (${dt}): *${formatINR(bill.grandTotal)}* is pending.`,
+        `Payment reminder from *${shopName}*.`,
+        `Bill #${bill.billNumber || ""} (${dt}): *${formatINR(bill.grandTotal)}* pending.`,
       ];
       if (shopSettings?.upiId) {
-        lines.push(`Pay easily via UPI: *${shopSettings.upiId}*`);
+        lines.push(`UPI: *${shopSettings.upiId}*`);
       }
-      lines.push("Thank you!");
+      lines.push("Thank you.");
 
       const cleanPhone = String(bill.customerPhone || "").replace(/\D/g, "").slice(-10);
       const target = cleanPhone.length === 10 ? `91${cleanPhone}` : "";
@@ -108,7 +110,7 @@ export default function BillHistoryDrawer({
         : `https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`;
       window.open(url, "_blank", "noopener,noreferrer");
     } catch (err) {
-      onToast?.(err?.message || "Could not open WhatsApp reminder.");
+      onToast?.(err?.message || "Could not open WhatsApp reminder");
     }
   };
 
@@ -120,7 +122,7 @@ export default function BillHistoryDrawer({
         setActiveBill((prev) => (prev ? { ...prev, paymentStatus: "paid" } : prev));
       }
     } catch (err) {
-      onToast?.(err?.message || "Could not mark bill as paid.");
+      onToast?.(err?.message || "Could not mark bill as paid");
     }
   };
 
@@ -145,27 +147,27 @@ export default function BillHistoryDrawer({
       const whatsappText = buildWhatsAppReceiptText({
         items: activeBill.items,
         grandTotal: activeBill.grandTotal,
-        storeName: activeBill.shopName || shopSettings.shopName,
+        storeName: activeBill.shopName || shopSettings?.shopName,
         billNumber: activeBill.billNumber,
       });
       const result = await shareReceiptImage({
         blob,
         filename,
         grandTotal: activeBill.grandTotal,
-        shopName: activeBill.shopName || shopSettings.shopName,
+        shopName: activeBill.shopName || shopSettings?.shopName,
         whatsappText,
       });
       if (result.mode === "fallback") {
         onToast?.(
           result.copied
-            ? "Receipt image saved & copied — paste (Ctrl+V) in WhatsApp!"
-            : "Receipt image saved — attach it in WhatsApp!"
+            ? "Receipt copied — paste (Ctrl+V) in WhatsApp"
+            : "Receipt saved — attach it in WhatsApp"
         );
       } else if (result.mode === "shared") {
-        onToast?.("Receipt shared!");
+        onToast?.("Receipt shared");
       }
     } catch (err) {
-      onToast?.(err.message || "Could not share receipt image.");
+      onToast?.(err.message || "Could not share receipt image");
     } finally {
       setBusyAction(null);
     }
@@ -178,9 +180,9 @@ export default function BillHistoryDrawer({
       const blob = await renderReceiptToPngBlob(previewRef.current);
       const filename = getReceiptFilename(activeBill.billNumber, new Date(activeBill.createdAt));
       downloadBlob(blob, filename);
-      onToast?.("Receipt image downloaded!");
+      onToast?.("Receipt image downloaded");
     } catch (err) {
-      onToast?.(err.message || "Could not download receipt image.");
+      onToast?.(err.message || "Could not download receipt image");
     } finally {
       setBusyAction(null);
     }
@@ -197,7 +199,7 @@ export default function BillHistoryDrawer({
       const safeTitle = String(activeBill?.billNumber || "").replace(/[<>&"']/g, "");
       win.document.write(`<!doctype html><html><head><title>Receipt ${safeTitle}</title>
         <style>
-          body { margin: 0; padding: 16px; display: flex; justify-content: center; font-family: system-ui, sans-serif; background: #fff; color: #18181b; }
+          body { margin: 0; padding: 16px; display: flex; justify-content: center; font-family: system-ui, sans-serif; background: #fff; color: #1f1b16; }
         </style></head><body>${previewRef.current.outerHTML}</body></html>`);
       win.document.close();
       win.focus();
@@ -210,7 +212,7 @@ export default function BillHistoryDrawer({
         }
       }, 250);
     } catch (err) {
-      onToast?.(err?.message || "Could not open print preview.");
+      onToast?.(err?.message || "Could not open print preview");
     }
   };
 
@@ -222,7 +224,7 @@ export default function BillHistoryDrawer({
         setActiveBill(null);
       }
     } catch (err) {
-      onToast?.(err?.message || "Could not delete bill.");
+      onToast?.(err?.message || "Could not delete bill");
     }
   };
 
@@ -234,8 +236,9 @@ export default function BillHistoryDrawer({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
+          transition={{ duration: 0.16, ease: EASE }}
           onClick={handleClose}
-          className="no-print fixed inset-0 z-50 flex justify-end bg-zinc-950/60 backdrop-blur-sm"
+          className="no-print fixed inset-0 z-50 flex justify-end bg-night/60"
         >
           <motion.aside
             role="dialog"
@@ -244,34 +247,34 @@ export default function BillHistoryDrawer({
             initial={{ x: "100%" }}
             animate={{ x: 0 }}
             exit={{ x: "100%" }}
-            transition={{ type: "spring", stiffness: 360, damping: 34 }}
+            transition={{ duration: 0.24, ease: EASE }}
             onClick={(e) => e.stopPropagation()}
-            className="flex h-full w-full max-w-md flex-col border-l border-stone-200 bg-paper shadow-2xl dark:border-zinc-800 dark:bg-zinc-950"
+            className="flex h-full w-full max-w-md flex-col border-l hairline bg-paper dark:bg-night"
           >
             {/* Header */}
-            <div className="flex items-center justify-between border-b border-stone-200 bg-white px-4 py-3.5 dark:border-zinc-800 dark:bg-zinc-900">
-              <div className="flex items-center gap-2">
+            <div className="flex h-14 items-center justify-between border-b hairline bg-sheet px-4 dark:bg-nightCard">
+              <div className="flex items-center gap-2.5">
                 {activeBill ? (
                   <button
                     type="button"
                     onClick={() => setActiveBill(null)}
                     aria-label="Back to bill list"
-                    className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-600 hover:bg-stone-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-inkSecondary hover:bg-well hover:text-ink dark:text-chalkSecondary dark:hover:bg-nightWell dark:hover:text-chalk"
                   >
-                    <ArrowLeft className="h-4 w-4" />
+                    <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
                   </button>
                 ) : (
-                  <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400">
-                    <History className="h-4 w-4" />
-                  </div>
+                  <History className="h-4 w-4 text-inkMuted dark:text-chalkMuted" strokeWidth={1.5} />
                 )}
-                <div>
-                  <h2 className="text-base font-extrabold text-zinc-900 dark:text-zinc-50">
-                    {activeBill ? `#${activeBill.billNumber}` : "Bill History"}
+                <div className="flex items-baseline gap-2">
+                  <h2 className="text-sm font-medium text-ink dark:text-chalk">
+                    {activeBill ? activeBill.billNumber : "Bill history"}
                   </h2>
-                  <p className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                    {activeBill ? "Saved Receipt Preview" : "Stored offline in this browser"}
-                  </p>
+                  {!activeBill && (
+                    <span className="text-xs text-inkMuted dark:text-chalkMuted">
+                      Local ledger
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -279,28 +282,28 @@ export default function BillHistoryDrawer({
                 type="button"
                 onClick={handleClose}
                 aria-label="Close bill history"
-                className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-500 hover:bg-stone-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-inkMuted hover:bg-well hover:text-ink dark:text-chalkMuted dark:hover:bg-nightWell dark:hover:text-chalk"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4" strokeWidth={1.5} />
               </button>
             </div>
 
             {activeBill ? (
-              /* Full Receipt Preview Mode */
+              /* Preview Mode */
               <div className="flex flex-1 flex-col overflow-y-auto p-4">
                 <div className="flex justify-center">
-                  <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
+                  <div className="overflow-hidden rounded-xl border hairline bg-white shadow-ledger">
                     <ShareableReceiptCard
                       ref={previewRef}
-                      shopName={activeBill.shopName || shopSettings.shopName}
+                      shopName={activeBill.shopName || shopSettings?.shopName}
                       billNumber={activeBill.billNumber}
                       createdAt={activeBill.createdAt}
                       items={activeBill.items}
                       discount={activeBill.discount || 0}
                       grandTotal={activeBill.grandTotal}
-                      qrMode={shopSettings.qrMode}
-                      upiId={shopSettings.upiId}
-                      customQrDataUrl={shopSettings.customQrDataUrl}
+                      qrMode={shopSettings?.qrMode}
+                      upiId={shopSettings?.upiId}
+                      customQrDataUrl={shopSettings?.customQrDataUrl}
                     />
                   </div>
                 </div>
@@ -310,104 +313,113 @@ export default function BillHistoryDrawer({
                     type="button"
                     disabled={busyAction !== null}
                     onClick={handleShareActive}
-                    className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2.5 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-60 dark:bg-emerald-600"
+                    className="flex h-9 items-center justify-center gap-2 rounded-lg bg-accent px-3 text-xs font-medium text-sheet hover:bg-accentHover disabled:opacity-60 dark:bg-chalk dark:text-night"
                   >
-                    <MessageCircle className="h-4 w-4" />
-                    {busyAction === "share" ? "Preparing..." : "Re-Share on WhatsApp"}
+                    <MessageCircle className="h-4 w-4" strokeWidth={1.5} />
+                    {busyAction === "share" ? "Preparing" : "Share on WhatsApp"}
                   </button>
                   <button
                     type="button"
                     disabled={busyAction !== null}
                     onClick={handleDownloadActive}
-                    className="flex items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-xs font-bold text-zinc-800 hover:bg-stone-100 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+                    className="flex h-9 items-center justify-center gap-2 rounded-lg border hairline bg-sheet px-3 text-xs font-medium text-ink hover:bg-well disabled:opacity-60 dark:bg-nightCard dark:text-chalk dark:hover:bg-nightWell"
                   >
-                    <Download className="h-4 w-4" />
-                    Download Image
+                    <Download className="h-4 w-4" strokeWidth={1.5} />
+                    Save PNG
                   </button>
                   <button
                     type="button"
                     onClick={handlePrintActive}
-                    className="flex items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-xs font-bold text-zinc-800 hover:bg-stone-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+                    className="flex h-9 items-center justify-center gap-2 rounded-lg border hairline bg-sheet px-3 text-xs font-medium text-ink hover:bg-well dark:bg-nightCard dark:text-chalk dark:hover:bg-nightWell"
                   >
-                    <Printer className="h-4 w-4" />
-                    Print Receipt
+                    <Printer className="h-4 w-4" strokeWidth={1.5} />
+                    Print
                   </button>
                   <button
                     type="button"
                     onClick={() => handleDelete(activeBill.id)}
-                    className="flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-bold text-rose-700 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-950/40 dark:text-rose-300"
+                    className="flex h-9 items-center justify-center gap-2 rounded-lg border border-negative/30 bg-sheet px-3 text-xs font-medium text-negative hover:bg-negative/10 dark:bg-nightCard"
                   >
-                    <Trash2 className="h-4 w-4" />
-                    Delete Bill
+                    <Trash2 className="h-4 w-4" strokeWidth={1.5} />
+                    Delete
                   </button>
                 </div>
 
                 {activeBill.paymentStatus === "udhaar" && (
-                  <div className="mt-3 grid grid-cols-2 gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 p-3 dark:border-amber-500/30 dark:bg-amber-950/30">
-                    <div className="col-span-2 text-xs font-semibold text-amber-900 dark:text-amber-200">
-                      Pending Udhaar
-                      {activeBill.customerName ? ` • ${activeBill.customerName}` : ""}
-                      {activeBill.customerPhone ? ` (${activeBill.customerPhone})` : ""}
+                  <div className="mt-3 rounded-xl border border-pending/30 bg-sheet p-3 dark:bg-nightCard">
+                    <p className="text-xs font-medium text-pending dark:text-pendingDark">
+                      Pending udhaar
+                      {activeBill.customerName ? ` · ${activeBill.customerName}` : ""}
+                      {activeBill.customerPhone ? ` · ${activeBill.customerPhone}` : ""}
+                    </p>
+                    <div className="mt-2.5 grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleMarkPaidClick(activeBill)}
+                        className="flex h-9 items-center justify-center gap-1.5 rounded-lg bg-accent px-3 text-xs font-medium text-sheet hover:bg-accentHover dark:bg-chalk dark:text-night"
+                      >
+                        <Check className="h-4 w-4" strokeWidth={1.5} />
+                        Mark paid
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSendUdhaarReminder(activeBill)}
+                        className="flex h-9 items-center justify-center gap-1.5 rounded-lg border hairline bg-paper px-3 text-xs font-medium text-ink hover:bg-well dark:bg-night dark:text-chalk dark:hover:bg-nightWell"
+                      >
+                        <MessageCircle className="h-4 w-4" strokeWidth={1.5} />
+                        Remind
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleMarkPaidClick(activeBill)}
-                      className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800 dark:bg-emerald-600"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Mark Paid
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSendUdhaarReminder(activeBill)}
-                      className="flex items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-zinc-900 dark:text-amber-200"
-                    >
-                      <MessageCircle className="h-3.5 w-3.5" />
-                      WhatsApp Reminder
-                    </button>
                   </div>
                 )}
               </div>
             ) : (
-              /* Monthly List Mode */
+              /* List Mode */
               <div className="flex flex-1 flex-col overflow-hidden">
-                <div className="space-y-2.5 border-b border-stone-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900/70">
-                  {/* All Bills / Pending Udhaar Filter Tabs */}
-                  <div className="grid grid-cols-2 gap-1 rounded-xl border border-stone-200 bg-stone-100 p-1 dark:border-zinc-800 dark:bg-zinc-950">
+                <div className="space-y-3 border-b hairline bg-sheet p-4 dark:bg-nightCard">
+                  {/* Tabs */}
+                  <div className="grid grid-cols-2 gap-1 rounded-lg border hairline bg-well/60 p-1 dark:bg-nightWell/60">
                     <button
                       type="button"
                       onClick={() => setFilterTab("all")}
                       className={cn(
-                        "rounded-lg px-2.5 py-1.5 text-xs font-bold transition-colors",
+                        "h-8 rounded-md px-2 text-xs font-medium transition-colors duration-150",
                         filterTab === "all"
-                          ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-800 dark:text-zinc-50"
-                          : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400"
+                          ? "bg-sheet text-ink shadow-sm dark:bg-nightCard dark:text-chalk"
+                          : "text-inkMuted hover:text-ink dark:text-chalkMuted dark:hover:text-chalk"
                       )}
                     >
-                      All Bills ({safeBills.length})
+                      All bills{" "}
+                      <span className="ml-1 font-mono tabular-nums text-inkMuted dark:text-chalkMuted">
+                        {safeBills.length}
+                      </span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setFilterTab("udhaar")}
                       className={cn(
-                        "rounded-lg px-2.5 py-1.5 text-xs font-bold transition-colors",
+                        "h-8 rounded-md px-2 text-xs font-medium transition-colors duration-150",
                         filterTab === "udhaar"
-                          ? "bg-amber-500 text-white shadow-sm"
-                          : "text-amber-700 hover:text-amber-900 dark:text-amber-400"
+                          ? "bg-sheet text-pending shadow-sm dark:bg-nightCard dark:text-pendingDark"
+                          : "text-inkMuted hover:text-ink dark:text-chalkMuted dark:hover:text-chalk"
                       )}
                     >
-                      Pending Udhaar ({pendingUdhaarSummary.count})
+                      Udhaar{" "}
+                      <span className="ml-1 font-mono tabular-nums">
+                        {pendingUdhaarSummary.count}
+                      </span>
                     </button>
                   </div>
 
+                  {/* Month + CSV */}
                   <div className="flex items-center gap-2">
                     <select
                       value={selectedMonth}
                       onChange={(e) => setSelectedMonth(e.target.value)}
                       aria-label="Filter bills by month"
-                      className="flex-1 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-semibold text-zinc-800 focus:border-emerald-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                      className="h-9 flex-1 rounded-lg border hairline bg-paper px-3 text-xs font-medium text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 dark:bg-night dark:text-chalk"
                     >
-                      <option value="all">All Months</option>
+                      <option value="all">All months</option>
                       {availableMonths.map((m) => (
                         <option key={m} value={m}>
                           {formatMonthLabel(m)}
@@ -419,46 +431,30 @@ export default function BillHistoryDrawer({
                       type="button"
                       disabled={monthBills.length === 0}
                       onClick={() => exportBillsToCsv(monthBills, selectedMonth)}
-                      className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-45 dark:bg-emerald-600"
+                      className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border hairline bg-sheet px-3 text-xs font-medium text-ink hover:bg-well disabled:cursor-not-allowed disabled:opacity-45 dark:bg-night dark:text-chalk dark:hover:bg-nightWell"
                     >
-                      <FileSpreadsheet className="h-3.5 w-3.5" />
-                      Export CSV
+                      <FileSpreadsheet className="h-4 w-4 text-inkMuted dark:text-chalkMuted" strokeWidth={1.5} />
+                      CSV
                     </button>
                   </div>
 
-                  {/* Monthly Summary Bar */}
-                  <div
-                    className={cn(
-                      "flex items-center justify-between rounded-xl border px-3.5 py-2.5",
-                      filterTab === "udhaar"
-                        ? "border-amber-200 bg-amber-50/80 dark:border-amber-500/30 dark:bg-amber-500/10"
-                        : "border-emerald-200/80 bg-emerald-50/70 dark:border-emerald-500/20 dark:bg-emerald-500/10"
-                    )}
-                  >
+                  {/* Summary Strip */}
+                  <div className="flex items-baseline justify-between border-t hairline pt-3">
                     <div>
-                      <p
-                        className={cn(
-                          "text-[10px] font-bold uppercase tracking-wider",
-                          filterTab === "udhaar"
-                            ? "text-amber-800 dark:text-amber-300"
-                            : "text-emerald-800/80 dark:text-emerald-300"
-                        )}
-                      >
-                        {filterTab === "udhaar"
-                          ? `Pending Udhaar • ${formatMonthLabel(selectedMonth)}`
-                          : formatMonthLabel(selectedMonth)}
+                      <p className="text-xs text-inkMuted dark:text-chalkMuted">
+                        {filterTab === "udhaar" ? "Pending udhaar" : formatMonthLabel(selectedMonth)}
                       </p>
-                      <p className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                      <p className="font-mono text-xs tabular-nums text-inkSecondary dark:text-chalkSecondary">
                         {monthlySummary.count}{" "}
                         {monthlySummary.count === 1 ? "bill" : "bills"}
                       </p>
                     </div>
                     <p
                       className={cn(
-                        "text-lg font-extrabold tabular-nums",
+                        "font-mono text-xl font-medium tabular-nums",
                         filterTab === "udhaar"
-                          ? "text-amber-800 dark:text-amber-300"
-                          : "text-emerald-800 dark:text-emerald-300"
+                          ? "text-pending dark:text-pendingDark"
+                          : "text-ink dark:text-chalk"
                       )}
                     >
                       {formatINR(monthlySummary.totalSales)}
@@ -467,13 +463,16 @@ export default function BillHistoryDrawer({
 
                   {/* Search */}
                   <div className="relative">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+                    <Search
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-inkMuted dark:text-chalkMuted"
+                      strokeWidth={1.5}
+                    />
                     <input
                       type="text"
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
-                      placeholder="Search by item name or bill #..."
-                      className="w-full rounded-xl border border-stone-200 bg-stone-50 py-2 pl-8 pr-3 text-xs font-medium text-zinc-800 placeholder:text-zinc-400 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                      placeholder="Search bills"
+                      className="h-9 w-full rounded-lg border hairline bg-well/40 pl-9 pr-3 text-xs text-ink placeholder:text-inkMuted focus:bg-paper focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 dark:bg-nightWell/40 dark:text-chalk dark:placeholder:text-chalkMuted dark:focus:bg-night"
                     />
                   </div>
                 </div>
@@ -482,16 +481,15 @@ export default function BillHistoryDrawer({
                 <div className="flex-1 overflow-y-auto p-3">
                   {filteredBills.length === 0 ? (
                     <div className="px-4 py-12 text-center">
-                      <History className="mx-auto h-8 w-8 text-stone-300 dark:text-zinc-700" />
-                      <p className="mt-2 text-sm font-semibold text-zinc-700 dark:text-zinc-300">
-                        No saved bills yet
+                      <p className="text-sm font-medium text-ink dark:text-chalk">
+                        No bills recorded
                       </p>
-                      <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                        Completed, printed, or shared bills appear here automatically.
+                      <p className="mt-1 text-xs text-inkMuted dark:text-chalkMuted">
+                        Completed, printed, or shared bills appear here
                       </p>
                     </div>
                   ) : (
-                    <ul className="space-y-2">
+                    <ul className="divide-y hairline rounded-xl border hairline bg-sheet dark:bg-nightCard">
                       {filteredBills.map((bill) => {
                         const parsedDt = bill.createdAt ? new Date(bill.createdAt) : new Date();
                         const dt = Number.isNaN(parsedDt.getTime()) ? new Date() : parsedDt;
@@ -504,40 +502,31 @@ export default function BillHistoryDrawer({
                         const billItems = Array.isArray(bill.items) ? bill.items : [];
                         const isUdhaar = bill.paymentStatus === "udhaar";
                         return (
-                          <li
-                            key={bill.id}
-                            className={cn(
-                              "group rounded-2xl border bg-white px-3.5 py-3 shadow-sm transition-colors dark:bg-zinc-900",
-                              isUdhaar
-                                ? "border-amber-200/90 hover:border-amber-400 dark:border-amber-500/30"
-                                : "border-stone-200/90 hover:border-emerald-300 dark:border-zinc-800 dark:hover:border-emerald-500/40"
-                            )}
-                          >
-                            <div className="flex items-center justify-between gap-2">
+                          <li key={bill.id} className="px-4 py-3">
+                            <div className="flex items-start justify-between gap-2">
                               <button
                                 type="button"
                                 onClick={() => setActiveBill(bill)}
                                 className="min-w-0 flex-1 text-left"
                               >
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span className="text-xs font-extrabold text-zinc-900 dark:text-zinc-100">
-                                    #{bill.billNumber}
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-mono text-xs font-medium text-ink dark:text-chalk">
+                                    {bill.billNumber}
                                   </span>
                                   {isUdhaar && (
-                                    <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[9.5px] font-bold uppercase text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
+                                    <span className="rounded-md bg-pending/10 px-1.5 py-0.5 text-xs text-pending dark:bg-pendingDark/15 dark:text-pendingDark">
                                       Udhaar
                                     </span>
                                   )}
-                                  <span className="rounded-full bg-stone-100 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-                                    {billItems.length}{" "}
-                                    {billItems.length === 1 ? "item" : "items"}
+                                  <span className="font-mono text-xs tabular-nums text-inkMuted dark:text-chalkMuted">
+                                    {billItems.length} {billItems.length === 1 ? "item" : "items"}
                                   </span>
                                 </div>
-                                <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
-                                  {bill.customerName ? `${bill.customerName} • ` : ""}
+                                <p className="mt-0.5 text-xs text-inkMuted dark:text-chalkMuted">
+                                  {bill.customerName ? `${bill.customerName} · ` : ""}
                                   {stamp}
                                 </p>
-                                <p className="mt-0.5 truncate text-[11px] text-zinc-400 dark:text-zinc-500">
+                                <p className="mt-0.5 truncate text-xs text-inkSecondary dark:text-chalkSecondary">
                                   {billItems.map((i) => i?.name || "Item").join(", ")}
                                 </p>
                               </button>
@@ -545,10 +534,10 @@ export default function BillHistoryDrawer({
                               <div className="flex items-center gap-2">
                                 <span
                                   className={cn(
-                                    "text-sm font-extrabold tabular-nums",
+                                    "font-mono text-sm font-medium tabular-nums",
                                     isUdhaar
-                                      ? "text-amber-700 dark:text-amber-400"
-                                      : "text-emerald-800 dark:text-emerald-400"
+                                      ? "text-pending dark:text-pendingDark"
+                                      : "text-ink dark:text-chalk"
                                   )}
                                 >
                                   {formatINR(bill.grandTotal)}
@@ -557,30 +546,30 @@ export default function BillHistoryDrawer({
                                   type="button"
                                   onClick={() => handleDelete(bill.id)}
                                   aria-label={`Delete bill ${bill.billNumber}`}
-                                  className="flex h-7 w-7 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/50"
+                                  className="flex h-7 w-7 items-center justify-center rounded-md text-inkMuted hover:bg-well hover:text-negative dark:text-chalkMuted dark:hover:bg-nightWell"
                                 >
-                                  <Trash2 className="h-3.5 w-3.5" />
+                                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
                                 </button>
                               </div>
                             </div>
 
                             {isUdhaar && (
-                              <div className="mt-2.5 grid grid-cols-2 gap-1.5 border-t border-dashed border-amber-200/80 pt-2 dark:border-amber-500/20">
+                              <div className="mt-2.5 grid grid-cols-2 gap-2">
                                 <button
                                   type="button"
                                   onClick={() => handleMarkPaidClick(bill)}
-                                  className="flex items-center justify-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-800 dark:bg-emerald-600"
+                                  className="flex h-8 items-center justify-center gap-1.5 rounded-lg bg-accent px-2.5 text-xs font-medium text-sheet hover:bg-accentHover dark:bg-chalk dark:text-night"
                                 >
-                                  <CheckCircle2 className="h-3 w-3" />
-                                  Mark Paid
+                                  <Check className="h-3.5 w-3.5" strokeWidth={1.5} />
+                                  Mark paid
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => handleSendUdhaarReminder(bill)}
-                                  className="flex items-center justify-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-bold text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-zinc-950 dark:text-amber-200"
+                                  className="flex h-8 items-center justify-center gap-1.5 rounded-lg border hairline bg-paper px-2.5 text-xs font-medium text-ink hover:bg-well dark:bg-night dark:text-chalk dark:hover:bg-nightWell"
                                 >
-                                  <MessageCircle className="h-3 w-3" />
-                                  WhatsApp Reminder
+                                  <MessageCircle className="h-3.5 w-3.5" strokeWidth={1.5} />
+                                  Remind
                                 </button>
                               </div>
                             )}

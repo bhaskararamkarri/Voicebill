@@ -6,6 +6,8 @@ import { cn } from "../lib/utils.js";
 import { buildUpiUri } from "../utils/format.js";
 import { resizeQrImageToBase64 } from "../utils/receiptImage.js";
 
+const EASE = [0.22, 1, 0.36, 1];
+
 export default function ShopSettingsModal({
   open,
   onClose,
@@ -37,7 +39,7 @@ export default function ShopSettingsModal({
     setUploadError(null);
 
     if (!["image/png", "image/jpeg", "image/jpg"].includes(file.type)) {
-      setUploadError("Please upload a PNG or JPG image of your merchant QR code.");
+      setUploadError("Upload a PNG or JPG image of your merchant QR code");
       return;
     }
 
@@ -46,7 +48,7 @@ export default function ShopSettingsModal({
       setCustomQrDataUrl(resized);
       setQrMode("custom");
     } catch (err) {
-      setUploadError(err.message || "Could not process that QR image.");
+      setUploadError(err.message || "Could not process that QR image");
     }
   };
 
@@ -62,7 +64,7 @@ export default function ShopSettingsModal({
       });
       onClose?.();
     } catch (err) {
-      setUploadError(err?.message || "Could not save shop settings. Please try again.");
+      setUploadError(err?.message || "Could not save shop settings");
     } finally {
       setIsSaving(false);
     }
@@ -76,31 +78,30 @@ export default function ShopSettingsModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
+          transition={{ duration: 0.16, ease: EASE }}
           onClick={onClose}
-          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/60 p-4 backdrop-blur-sm"
+          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-night/60 p-4"
         >
           <motion.div
             role="dialog"
             aria-modal="true"
             aria-label="Shop and QR Settings"
-            initial={{ opacity: 0, scale: 0.94, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.94, y: 12 }}
-            transition={{ type: "spring", stiffness: 420, damping: 30 }}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 6 }}
+            transition={{ duration: 0.2, ease: EASE }}
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-3xl border border-stone-200 bg-white p-5 shadow-2xl dark:border-zinc-800 dark:bg-zinc-900"
+            className="max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-2xl border hairline bg-sheet p-6 shadow-popover dark:bg-nightCard dark:shadow-none"
           >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400">
-                  <Store className="h-4 w-4" />
-                </div>
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <Store className="h-4 w-4 text-inkMuted dark:text-chalkMuted" strokeWidth={1.5} />
                 <div>
-                  <h2 className="text-base font-extrabold text-zinc-900 dark:text-zinc-50">
-                    Shop &amp; QR Settings
+                  <h2 className="text-base font-medium text-ink dark:text-chalk">
+                    Shop and QR settings
                   </h2>
-                  <p className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                    Saved privately in this browser
+                  <p className="text-xs text-inkMuted dark:text-chalkMuted">
+                    Stored locally in this browser
                   </p>
                 </div>
               </div>
@@ -108,65 +109,65 @@ export default function ShopSettingsModal({
                 type="button"
                 onClick={onClose}
                 aria-label="Close settings"
-                className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-500 hover:bg-stone-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-inkMuted transition-colors duration-150 hover:bg-well hover:text-ink dark:text-chalkMuted dark:hover:bg-nightWell dark:hover:text-chalk"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4" strokeWidth={1.5} />
               </button>
             </div>
 
             {/* Shop Name */}
-            <div className="mt-4">
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                Shop Name
+            <div className="mt-5">
+              <label className="block text-xs text-inkMuted dark:text-chalkMuted">
+                Shop name
               </label>
               <input
                 type="text"
                 value={shopName}
                 onChange={(e) => setShopName(e.target.value)}
-                placeholder="e.g., Sri Lakshmi Kirana"
-                className="mt-1.5 w-full rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-sm font-semibold text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-100 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100 dark:focus:border-emerald-500 dark:focus:ring-emerald-500/20"
+                placeholder="Sri Lakshmi Kirana"
+                className="mt-1.5 h-10 w-full rounded-lg border hairline bg-paper px-3 text-sm text-ink focus:bg-sheet focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 dark:bg-night dark:text-chalk"
               />
             </div>
 
-            {/* QR Mode Switcher */}
+            {/* QR Mode */}
             <div className="mt-4">
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                Payment QR Mode
+              <label className="block text-xs text-inkMuted dark:text-chalkMuted">
+                Payment QR mode
               </label>
-              <div className="mt-1.5 grid grid-cols-2 gap-2">
+              <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-lg border hairline bg-well/60 p-1 dark:bg-nightWell/60">
                 <button
                   type="button"
                   onClick={() => setQrMode("custom")}
                   className={cn(
-                    "flex flex-col items-center gap-1 rounded-xl border px-3 py-2.5 text-center transition-colors",
+                    "flex h-9 items-center justify-center gap-1.5 rounded-md text-xs font-medium transition-colors duration-150",
                     qrMode === "custom"
-                      ? "border-emerald-500 bg-emerald-50 text-emerald-900 dark:border-emerald-500/60 dark:bg-emerald-500/15 dark:text-emerald-200"
-                      : "border-stone-200 bg-stone-50 text-zinc-600 hover:bg-stone-100 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400"
+                      ? "bg-sheet text-ink shadow-sm dark:bg-nightCard dark:text-chalk"
+                      : "text-inkMuted hover:text-ink dark:text-chalkMuted dark:hover:text-chalk"
                   )}
                 >
-                  <Upload className="h-4 w-4" />
-                  <span className="text-xs font-bold">Upload QR Photo</span>
+                  <Upload className="h-4 w-4" strokeWidth={1.5} />
+                  QR photo
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setQrMode("upi")}
                   className={cn(
-                    "flex flex-col items-center gap-1 rounded-xl border px-3 py-2.5 text-center transition-colors",
+                    "flex h-9 items-center justify-center gap-1.5 rounded-md text-xs font-medium transition-colors duration-150",
                     qrMode === "upi"
-                      ? "border-emerald-500 bg-emerald-50 text-emerald-900 dark:border-emerald-500/60 dark:bg-emerald-500/15 dark:text-emerald-200"
-                      : "border-stone-200 bg-stone-50 text-zinc-600 hover:bg-stone-100 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400"
+                      ? "bg-sheet text-ink shadow-sm dark:bg-nightCard dark:text-chalk"
+                      : "text-inkMuted hover:text-ink dark:text-chalkMuted dark:hover:text-chalk"
                   )}
                 >
-                  <QrCode className="h-4 w-4" />
-                  <span className="text-xs font-bold">Dynamic UPI ID</span>
+                  <QrCode className="h-4 w-4" strokeWidth={1.5} />
+                  UPI ID
                 </button>
               </div>
             </div>
 
             {/* Mode A: Custom QR Photo */}
             {qrMode === "custom" && (
-              <div className="mt-4 rounded-2xl border border-dashed border-stone-300 bg-stone-50/70 p-3 text-center dark:border-zinc-700 dark:bg-zinc-950/60">
+              <div className="mt-4 rounded-xl border border-dashed hairline-strong bg-paper/70 p-4 text-center dark:bg-night/60">
                 <input
                   ref={fileRef}
                   type="file"
@@ -182,48 +183,46 @@ export default function ShopSettingsModal({
                       alt="Uploaded Merchant QR"
                       onError={() => {
                         setCustomQrDataUrl("");
-                        setUploadError("Saved QR image could not be loaded. Please upload it again.");
+                        setUploadError("Saved QR image could not load. Upload it again");
                       }}
-                      className="h-40 w-40 rounded-xl border border-stone-200 bg-white object-contain p-1.5"
+                      className="h-40 w-40 rounded-lg border hairline bg-white object-contain p-2"
                     />
                     <div className="mt-3 flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => fileRef.current?.click()}
-                        className="rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-xs font-semibold text-zinc-700 hover:bg-stone-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                        className="h-8 rounded-lg border hairline bg-sheet px-3 text-xs font-medium text-ink hover:bg-well dark:bg-nightCard dark:text-chalk dark:hover:bg-nightWell"
                       >
-                        Change Photo
+                        Change photo
                       </button>
                       <button
                         type="button"
                         onClick={() => setCustomQrDataUrl("")}
-                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs text-negative hover:bg-negative/10"
                       >
-                        <Trash2 className="h-3 w-3" />
+                        <Trash2 className="h-4 w-4" strokeWidth={1.5} />
                         Remove
                       </button>
                     </div>
                   </div>
                 ) : (
                   <div className="py-4">
-                    <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                      Upload your PhonePe, GPay, or Paytm QR photo (PNG/JPG)
+                    <p className="text-xs text-inkMuted dark:text-chalkMuted">
+                      PhonePe, GPay, or Paytm merchant QR (PNG or JPG)
                     </p>
                     <button
                       type="button"
                       onClick={() => fileRef.current?.click()}
-                      className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-800 dark:bg-emerald-600"
+                      className="mt-3 inline-flex h-9 items-center gap-2 rounded-lg bg-accent px-4 text-xs font-medium text-sheet hover:bg-accentHover dark:bg-chalk dark:text-night"
                     >
-                      <Upload className="h-3.5 w-3.5" />
-                      Choose QR Image
+                      <Upload className="h-4 w-4" strokeWidth={1.5} />
+                      Choose image
                     </button>
                   </div>
                 )}
 
                 {uploadError && (
-                  <p className="mt-2 text-xs font-medium text-rose-600 dark:text-rose-400">
-                    {uploadError}
-                  </p>
+                  <p className="mt-2 text-xs text-negative">{uploadError}</p>
                 )}
               </div>
             )}
@@ -231,7 +230,7 @@ export default function ShopSettingsModal({
             {/* Mode B: Dynamic UPI ID */}
             {qrMode === "upi" && (
               <div className="mt-4">
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                <label className="block text-xs text-inkMuted dark:text-chalkMuted">
                   UPI ID
                 </label>
                 <input
@@ -239,18 +238,21 @@ export default function ShopSettingsModal({
                   value={upiId}
                   onChange={(e) => setUpiId(e.target.value)}
                   placeholder="yourshop@okaxis"
-                  className="mt-1.5 w-full rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-semibold text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-100 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                  className="mt-1.5 h-10 w-full rounded-lg border hairline bg-paper px-3 font-mono text-xs text-ink focus:bg-sheet focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 dark:bg-night dark:text-chalk"
                 />
-                <div className="mt-3 flex flex-col items-center rounded-2xl border border-stone-200 bg-white p-3">
+                <div className="mt-3 flex flex-col items-center rounded-xl border hairline bg-white p-4">
                   <QRCodeSVG
                     value={buildUpiUri({ upiId, grandTotal: 100, storeName: shopName })}
                     size={120}
                     level="M"
                   />
-                  <p className="mt-1.5 text-[10px] font-medium text-zinc-500">
-                    Sample preview (₹100) — live bills encode exact total
+                  <p className="mt-2 text-xs text-inkMuted">
+                    Sample ₹100 preview
                   </p>
                 </div>
+                {uploadError && (
+                  <p className="mt-2 text-xs text-negative">{uploadError}</p>
+                )}
               </div>
             )}
 
@@ -258,10 +260,10 @@ export default function ShopSettingsModal({
               type="button"
               disabled={isSaving}
               onClick={handleSave}
-              className="mt-5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-emerald-800 disabled:opacity-60 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+              className="mt-5 flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 text-sm font-medium text-sheet transition-colors duration-150 hover:bg-accentHover active:scale-[0.98] disabled:opacity-60 dark:bg-chalk dark:text-night dark:hover:bg-chalk/90"
             >
-              <Check className="h-4 w-4" />
-              Save Shop &amp; QR Settings
+              <Check className="h-4 w-4" strokeWidth={1.5} />
+              Save settings
             </button>
           </motion.div>
         </motion.div>

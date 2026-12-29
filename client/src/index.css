@@ -7,10 +7,9 @@
   body {
     margin: 0;
     padding: 0;
-    font-family: "Plus Jakarta Sans", "Noto Sans Telugu", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+    font-family: "DM Sans", "Noto Sans Telugu", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
   }
 
-  /* Remove browser spinners on compact receipt numeric inputs */
   input[type="number"]::-webkit-inner-spin-button,
   input[type="number"]::-webkit-outer-spin-button {
     -webkit-appearance: none;
@@ -21,32 +20,51 @@
   }
 }
 
-/* Subtle Kokonut ambient dot backdrop */
-.ambient-dots {
-  background-image: radial-gradient(rgba(24, 24, 27, 0.08) 1px, transparent 1px);
-  background-size: 22px 22px;
+.hairline {
+  border-color: rgba(31, 27, 22, 0.09);
 }
 
-.dark .ambient-dots {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
-  background-size: 22px 22px;
+.hairline > :not([hidden]) ~ :not([hidden]) {
+  border-color: rgba(31, 27, 22, 0.09);
 }
 
-/* Subtle shimmer text for AI processing state */
-.shimmer-label {
-  background: linear-gradient(90deg, #047857 0%, #34d399 45%, #047857 100%);
-  background-size: 200% auto;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+.dark .hairline {
+  border-color: rgba(239, 233, 222, 0.09);
 }
 
-.dark .shimmer-label {
-  background: linear-gradient(90deg, #34d399 0%, #d1fae5 45%, #34d399 100%);
-  background-size: 200% auto;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+.dark .hairline > :not([hidden]) ~ :not([hidden]) {
+  border-color: rgba(239, 233, 222, 0.09);
+}
+
+.hairline-strong {
+  border-color: rgba(31, 27, 22, 0.16);
+}
+
+.dark .hairline-strong {
+  border-color: rgba(239, 233, 222, 0.16);
+}
+
+.ease-calm {
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Tactile receipt paper top perforation */
+.receipt-edge {
+  background-image: linear-gradient(
+    to right,
+    rgba(31, 27, 22, 0.14) 50%,
+    transparent 50%
+  );
+  background-size: 8px 1px;
+  background-repeat: repeat-x;
+}
+
+.dark .receipt-edge {
+  background-image: linear-gradient(
+    to right,
+    rgba(239, 233, 222, 0.16) 50%,
+    transparent 50%
+  );
 }
 
 @media print {
@@ -58,11 +76,7 @@
   body,
   .dark body {
     background: #ffffff !important;
-    color: #000000 !important;
-  }
-
-  .ambient-dots {
-    background-image: none !important;
+    color: #1f1b16 !important;
   }
 
   .no-print {
@@ -75,17 +89,17 @@
 
   .print-receipt {
     background: #ffffff !important;
-    color: #000000 !important;
+    color: #1f1b16 !important;
     box-shadow: none !important;
-    border: 1px solid #d4d4d8 !important;
+    border: 1px solid #d4cfc5 !important;
     border-radius: 0 !important;
     max-width: 100% !important;
   }
 
   .print-receipt * {
-    color: #000000 !important;
+    color: #1f1b16 !important;
     background-color: transparent !important;
-    border-color: #d4d4d8 !important;
+    border-color: #d4cfc5 !important;
   }
 
   .print-receipt input {
