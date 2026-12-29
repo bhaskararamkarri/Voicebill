@@ -12,20 +12,20 @@ export default function ShopSettingsModal({
   settings,
   onSave,
 }) {
-  const [shopName, setShopName] = useState(settings.shopName);
-  const [qrMode, setQrMode] = useState(settings.qrMode);
-  const [upiId, setUpiId] = useState(settings.upiId);
-  const [customQrDataUrl, setCustomQrDataUrl] = useState(settings.customQrDataUrl);
+  const [shopName, setShopName] = useState(settings?.shopName || "VoiceBill Kirana");
+  const [qrMode, setQrMode] = useState(settings?.qrMode === "custom" ? "custom" : "upi");
+  const [upiId, setUpiId] = useState(settings?.upiId || "voicebill@upi");
+  const [customQrDataUrl, setCustomQrDataUrl] = useState(settings?.customQrDataUrl || "");
   const [uploadError, setUploadError] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const fileRef = useRef(null);
 
   useEffect(() => {
     if (open) {
-      setShopName(settings.shopName || "VoiceBill Kirana");
-      setQrMode(settings.qrMode === "custom" ? "custom" : "upi");
-      setUpiId(settings.upiId || "voicebill@upi");
-      setCustomQrDataUrl(settings.customQrDataUrl || "");
+      setShopName(settings?.shopName || "VoiceBill Kirana");
+      setQrMode(settings?.qrMode === "custom" ? "custom" : "upi");
+      setUpiId(settings?.upiId || "voicebill@upi");
+      setCustomQrDataUrl(settings?.customQrDataUrl || "");
       setUploadError(null);
     }
   }, [open, settings]);
@@ -52,14 +52,17 @@ export default function ShopSettingsModal({
 
   const handleSave = async () => {
     setIsSaving(true);
+    setUploadError(null);
     try {
-      await onSave({
-        shopName: shopName.trim() || "VoiceBill Kirana",
+      await onSave?.({
+        shopName: String(shopName || "").trim() || "VoiceBill Kirana",
         qrMode: qrMode === "custom" && customQrDataUrl ? "custom" : "upi",
-        upiId: upiId.trim() || "voicebill@upi",
-        customQrDataUrl,
+        upiId: String(upiId || "").trim() || "voicebill@upi",
+        customQrDataUrl: customQrDataUrl || "",
       });
-      onClose();
+      onClose?.();
+    } catch (err) {
+      setUploadError(err?.message || "Could not save shop settings. Please try again.");
     } finally {
       setIsSaving(false);
     }
@@ -177,6 +180,10 @@ export default function ShopSettingsModal({
                     <img
                       src={customQrDataUrl}
                       alt="Uploaded Merchant QR"
+                      onError={() => {
+                        setCustomQrDataUrl("");
+                        setUploadError("Saved QR image could not be loaded. Please upload it again.");
+                      }}
                       className="h-40 w-40 rounded-xl border border-stone-200 bg-white object-contain p-1.5"
                     />
                     <div className="mt-3 flex items-center gap-2">
@@ -236,7 +243,7 @@ export default function ShopSettingsModal({
                 />
                 <div className="mt-3 flex flex-col items-center rounded-2xl border border-stone-200 bg-white p-3">
                   <QRCodeSVG
-                    value={buildUpiUri({ upiId, grandTotal: 100, storeName })}
+                    value={buildUpiUri({ upiId, grandTotal: 100, storeName: shopName })}
                     size={120}
                     level="M"
                   />

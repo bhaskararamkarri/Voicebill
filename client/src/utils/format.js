@@ -43,19 +43,24 @@ export function formatTimer(seconds) {
 }
 
 export function computeBillTotals(items) {
-  const normalized = items.map((item) => {
-    const qty = roundCurrency(item.qty);
-    const unitPrice = roundCurrency(item.unit_price);
-    const priceMissing = Boolean(item.price_missing) || unitPrice <= 0;
-    const lineTotal = priceMissing ? 0 : roundCurrency(qty * unitPrice);
-    return {
-      ...item,
-      qty,
-      unit_price: unitPrice,
-      price_missing: priceMissing,
-      line_total: lineTotal,
-    };
-  });
+  const safeList = Array.isArray(items) ? items : [];
+  const normalized = safeList
+    .filter((item) => item && typeof item === "object")
+    .map((item) => {
+      const qty = roundCurrency(item.qty);
+      const unitPrice = roundCurrency(item.unit_price);
+      const priceMissing = Boolean(item.price_missing) || unitPrice <= 0;
+      const lineTotal = priceMissing ? 0 : roundCurrency(qty * unitPrice);
+      return {
+        ...item,
+        name: String(item.name || "Item"),
+        unit: String(item.unit || "pcs"),
+        qty,
+        unit_price: unitPrice,
+        price_missing: priceMissing,
+        line_total: lineTotal,
+      };
+    });
 
   const grandTotal = roundCurrency(
     normalized.reduce((sum, item) => sum + item.line_total, 0)
@@ -75,12 +80,13 @@ export function createBase64AudioUrl(base64, mime = "audio/wav") {
   return URL.createObjectURL(blob);
 }
 
-export function buildUpiUri({ upiId = "voicebill@upi", grandTotal = 0, storeName = "VoiceBill Kirana" }) {
+export function buildUpiUri({ upiId = "voicebill@upi", grandTotal = 0, storeName = "VoiceBill Kirana" } = {}) {
   const cleanId = String(upiId || "voicebill@upi").trim() || "voicebill@upi";
+  const cleanStore = String(storeName || "VoiceBill Kirana").trim() || "VoiceBill Kirana";
   const amount = roundCurrency(grandTotal).toFixed(2);
   const params = new URLSearchParams({
     pa: cleanId,
-    pn: storeName,
+    pn: cleanStore,
     am: amount,
     cu: "INR",
   });
@@ -88,8 +94,8 @@ export function buildUpiUri({ upiId = "voicebill@upi", grandTotal = 0, storeName
 }
 
 export function getMonthKey(dateInput = new Date()) {
-  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
-  if (Number.isNaN(d.getTime())) return getMonthKey(new Date());
+  const parsed = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  const d = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
   return `${y}-${m}`;
@@ -98,7 +104,9 @@ export function getMonthKey(dateInput = new Date()) {
 export function formatMonthLabel(monthKey) {
   if (!monthKey || monthKey === "all") return "All Months";
   const [y, m] = String(monthKey).split("-").map(Number);
-  if (!y || !m) return monthKey;
+  if (!Number.isFinite(y) || !Number.isFinite(m) || m < 1 || m > 12) {
+    return String(monthKey);
+  }
   const d = new Date(y, m - 1, 1);
   return d.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
 }
@@ -108,13 +116,15 @@ export function buildWhatsAppReceiptText({
   grandTotal = 0,
   storeName = "VoiceBill Kirana",
   billNumber = "",
-}) {
+} = {}) {
+  const safeItems = Array.isArray(items) ? items : [];
   const lines = [`*${storeName || "VoiceBill Kirana"}*`];
   if (billNumber) lines.push(`Bill #: ${billNumber}`);
   lines.push(`------------------------`);
 
-  for (const item of items) {
-    const label = item.display_name || item.name;
+  for (const item of safeItems) {
+    if (!item || typeof item !== "object") continue;
+    const label = item.display_name || item.name || "Item";
     const priceText = item.price_missing ? "Price pending" : formatINR(item.line_total);
     lines.push(`${label} (${item.qty} ${item.unit || "pcs"}) — ${priceText}`);
   }
@@ -176,7 +186,16 @@ export function loadCustomCatalog() {
     const raw = localStorage.getItem(CUSTOM_CATALOG_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item) =>
+        item &&
+        typeof item === "object" &&
+        typeof item.name === "string" &&
+        item.name.trim().length > 0 &&
+        Number.isFinite(Number(item.unit_price)) &&
+        Number(item.unit_price) >= 0
+    );
   } catch {
     return [];
   }

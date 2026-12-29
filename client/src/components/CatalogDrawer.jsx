@@ -29,16 +29,22 @@ export default function CatalogDrawer({
   const [scannedPreview, setScannedPreview] = useState([]);
   const fileInputRef = useRef(null);
 
+  const safeCatalog = useMemo(
+    () => (Array.isArray(catalog) ? catalog.filter((it) => it && typeof it.name === "string") : []),
+    [catalog]
+  );
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return catalog;
-    return catalog.filter(
+    if (!q) return safeCatalog;
+    return safeCatalog.filter(
       (item) =>
         item.name.toLowerCase().includes(q) ||
-        item.category?.toLowerCase().includes(q) ||
-        item.aliases?.some((alias) => alias.toLowerCase().includes(q))
+        String(item.category || "").toLowerCase().includes(q) ||
+        (Array.isArray(item.aliases) &&
+          item.aliases.some((alias) => String(alias || "").toLowerCase().includes(q)))
     );
-  }, [catalog, query]);
+  }, [safeCatalog, query]);
 
   const handleFileChange = async (event) => {
     const file = event.target.files?.[0];

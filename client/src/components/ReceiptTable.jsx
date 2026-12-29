@@ -10,7 +10,7 @@ const SAMPLE_PROMPTS = [
 ];
 
 export default function ReceiptTable({
-  items,
+  items = [],
   shopName = "VoiceBill Kirana",
   billNumber = "",
   language = "en",
@@ -33,9 +33,10 @@ export default function ReceiptTable({
     hour: "2-digit",
     minute: "2-digit",
   });
+  const safeItems = Array.isArray(items) ? items.filter(Boolean) : [];
   const targetLang = getLanguageOption(language);
 
-  if (items.length === 0) {
+  if (safeItems.length === 0) {
     if (canRetryBill && onRetryBill) {
       return (
         <div className="px-5 py-10 text-center sm:py-12">
@@ -159,7 +160,8 @@ export default function ReceiptTable({
       {/* Animated item rows */}
       <ul className="divide-y divide-dashed divide-stone-200/90 dark:divide-zinc-800/90">
         <AnimatePresence initial={false}>
-          {items.map((item, idx) => {
+          {safeItems.map((item, idx) => {
+            const safeQty = Number.isFinite(Number(item.qty)) && Number(item.qty) > 0 ? Number(item.qty) : 1;
             const isMissing =
               Boolean(item.price_missing) || Number(item.unit_price) <= 0;
             const displayedName = showTranslation
@@ -208,12 +210,12 @@ export default function ReceiptTable({
                   <button
                     type="button"
                     onClick={() => {
-                      const step = item.qty > 1 ? 1 : 0.5;
+                      const step = safeQty > 1 ? 1 : 0.5;
                       const next = Math.max(
                         0.25,
-                        Math.round((item.qty - step) * 100) / 100
+                        Math.round((safeQty - step) * 100) / 100
                       );
-                      onUpdateQty(idx, next);
+                      onUpdateQty?.(idx, next);
                     }}
                     aria-label={`Decrease quantity for ${item.name}`}
                     className="no-print flex h-7 w-6 items-center justify-center rounded-l-lg text-zinc-600 transition-colors hover:bg-stone-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 sm:w-7"
@@ -237,8 +239,8 @@ export default function ReceiptTable({
                   <button
                     type="button"
                     onClick={() => {
-                      const next = Math.round((item.qty + 1) * 100) / 100;
-                      onUpdateQty(idx, next);
+                      const next = Math.round((safeQty + 1) * 100) / 100;
+                      onUpdateQty?.(idx, next);
                     }}
                     aria-label={`Increase quantity for ${item.name}`}
                     className="no-print flex h-7 w-6 items-center justify-center rounded-r-lg text-zinc-600 transition-colors hover:bg-stone-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 sm:w-7"

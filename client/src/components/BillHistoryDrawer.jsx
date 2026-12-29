@@ -31,12 +31,13 @@ import {
 export default function BillHistoryDrawer({
   open,
   onClose,
-  bills,
+  bills = [],
   shopSettings,
   onDeleteBill,
   onMarkPaid,
   onToast,
 }) {
+  const safeBills = useMemo(() => (Array.isArray(bills) ? bills.filter(Boolean) : []), [bills]);
   const [filterTab, setFilterTab] = useState("all"); // "all" | "udhaar"
   const [selectedMonth, setSelectedMonth] = useState("all");
   const [query, setQuery] = useState("");
@@ -45,26 +46,26 @@ export default function BillHistoryDrawer({
   const previewRef = useRef(null);
 
   const availableMonths = useMemo(() => {
-    const set = new Set(bills.map((b) => b.monthKey).filter(Boolean));
-    return Array.from(set).sort((a, b) => b.localeCompare(a));
-  }, [bills]);
+    const set = new Set(safeBills.map((b) => b.monthKey).filter(Boolean));
+    return Array.from(set).sort((a, b) => String(b).localeCompare(String(a)));
+  }, [safeBills]);
 
   const pendingUdhaarSummary = useMemo(() => {
-    const pending = bills.filter((b) => b.paymentStatus === "udhaar");
+    const pending = safeBills.filter((b) => b.paymentStatus === "udhaar");
     const total = roundCurrency(
       pending.reduce((sum, b) => sum + (Number(b.grandTotal) || 0), 0)
     );
     return { count: pending.length, total };
-  }, [bills]);
+  }, [safeBills]);
 
   const monthBills = useMemo(() => {
     const byTab =
       filterTab === "udhaar"
-        ? bills.filter((b) => b.paymentStatus === "udhaar")
-        : bills;
+        ? safeBills.filter((b) => b.paymentStatus === "udhaar")
+        : safeBills;
     if (selectedMonth === "all") return byTab;
     return byTab.filter((b) => b.monthKey === selectedMonth);
-  }, [bills, selectedMonth, filterTab]);
+  }, [safeBills, selectedMonth, filterTab]);
 
   const filteredBills = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -73,41 +74,53 @@ export default function BillHistoryDrawer({
       (b) =>
         String(b.billNumber || "").toLowerCase().includes(q) ||
         String(b.customerName || "").toLowerCase().includes(q) ||
-        (b.items || []).some((it) =>
-          String(it.display_name || it.name || "").toLowerCase().includes(q)
+        (Array.isArray(b.items) ? b.items : []).some((it) =>
+          String(it?.display_name || it?.name || "").toLowerCase().includes(q)
         )
     );
   }, [monthBills, query]);
 
   const handleSendUdhaarReminder = (bill) => {
-    const dt = new Date(bill.createdAt).toLocaleDateString("en-IN", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
-    const shopName = bill.shopName || shopSettings.shopName || "VoiceBill Kirana";
-    const lines = [
-      `Namaste${bill.customerName ? ` ${bill.customerName}` : ""},`,
-      `Gentle payment reminder from *${shopName}*.`,
-      `Bill #${bill.billNumber} (${dt}): *${formatINR(bill.grandTotal)}* is pending.`,
-    ];
-    if (shopSettings.upiId) {
-      lines.push(`Pay easily via UPI: *${shopSettings.upiId}*`);
-    }
-    lines.push("Thank you!");
+    if (!bill) return;
+    try {
+      const parsed = bill.createdAt ? new Date(bill.createdAt) : new Date();
+      const safeDt = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+      const dt = safeDt.toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      });
+      const shopName = bill.shopName || shopSettings?.shopName || "VoiceBill Kirana";
+      const lines = [
+        `Namaste${bill.customerName ? ` ${bill.customerName}` : ""},`,
+        `Gentle payment reminder from *${shopName}*.`,
+        `Bill #${bill.billNumber || ""} (${dt}): *${formatINR(bill.grandTotal)}* is pending.`,
+      ];
+      if (shopSettings?.upiId) {
+        lines.push(`Pay easily via UPI: *${shopSettings.upiId}*`);
+      }
+      lines.push("Thank you!");
 
-    const cleanPhone = String(bill.customerPhone || "").replace(/\D/g, "").slice(-10);
-    const target = cleanPhone.length === 10 ? `91${cleanPhone}` : "";
-    const url = target
-      ? `https://wa.me/${target}?text=${encodeURIComponent(lines.join("\n"))}`
-      : `https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`;
-    window.open(url, "_blank", "noopener,noreferrer");
+      const cleanPhone = String(bill.customerPhone || "").replace(/\D/g, "").slice(-10);
+      const target = cleanPhone.length === 10 ? `91${cleanPhone}` : "";
+      const url = target
+        ? `https://wa.me/${target}?text=${encodeURIComponent(lines.join("\n"))}`
+        : `https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`;
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      onToast?.(err?.message || "Could not open WhatsApp reminder.");
+    }
   };
 
   const handleMarkPaidClick = async (bill) => {
-    await onMarkPaid?.(bill.id);
-    if (activeBill?.id === bill.id) {
-      setActiveBill((prev) => (prev ? { ...prev, paymentStatus: "paid" } : prev));
+    if (!bill?.id) return;
+    try {
+      await onMarkPaid?.(bill.id);
+      if (activeBill?.id === bill.id) {
+        setActiveBill((prev) => (prev ? { ...prev, paymentStatus: "paid" } : prev));
+      }
+    } catch (err) {
+      onToast?.(err?.message || "Could not mark bill as paid.");
     }
   };
 
@@ -175,27 +188,41 @@ export default function BillHistoryDrawer({
 
   const handlePrintActive = () => {
     if (!previewRef.current) return;
-    const win = window.open("", "_blank", "width=420,height=680");
-    if (!win) {
-      window.print();
-      return;
+    try {
+      const win = window.open("", "_blank", "width=420,height=680");
+      if (!win || !win.document) {
+        window.print();
+        return;
+      }
+      const safeTitle = String(activeBill?.billNumber || "").replace(/[<>&"']/g, "");
+      win.document.write(`<!doctype html><html><head><title>Receipt ${safeTitle}</title>
+        <style>
+          body { margin: 0; padding: 16px; display: flex; justify-content: center; font-family: system-ui, sans-serif; background: #fff; color: #18181b; }
+        </style></head><body>${previewRef.current.outerHTML}</body></html>`);
+      win.document.close();
+      win.focus();
+      setTimeout(() => {
+        try {
+          win.print();
+          win.close();
+        } catch {
+          // Ignore print window close errors
+        }
+      }, 250);
+    } catch (err) {
+      onToast?.(err?.message || "Could not open print preview.");
     }
-    win.document.write(`<!doctype html><html><head><title>Receipt ${activeBill?.billNumber || ""}</title>
-      <style>
-        body { margin: 0; padding: 16px; display: flex; justify-content: center; font-family: system-ui, sans-serif; background: #fff; color: #18181b; }
-      </style></head><body>${previewRef.current.outerHTML}</body></html>`);
-    win.document.close();
-    win.focus();
-    setTimeout(() => {
-      win.print();
-      win.close();
-    }, 250);
   };
 
   const handleDelete = async (billId) => {
-    await onDeleteBill(billId);
-    if (activeBill?.id === billId) {
-      setActiveBill(null);
+    if (!billId) return;
+    try {
+      await onDeleteBill?.(billId);
+      if (activeBill?.id === billId) {
+        setActiveBill(null);
+      }
+    } catch (err) {
+      onToast?.(err?.message || "Could not delete bill.");
     }
   };
 
@@ -357,7 +384,7 @@ export default function BillHistoryDrawer({
                           : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400"
                       )}
                     >
-                      All Bills ({bills.length})
+                      All Bills ({safeBills.length})
                     </button>
                     <button
                       type="button"
@@ -466,13 +493,15 @@ export default function BillHistoryDrawer({
                   ) : (
                     <ul className="space-y-2">
                       {filteredBills.map((bill) => {
-                        const dt = new Date(bill.createdAt);
+                        const parsedDt = bill.createdAt ? new Date(bill.createdAt) : new Date();
+                        const dt = Number.isNaN(parsedDt.getTime()) ? new Date() : parsedDt;
                         const stamp = dt.toLocaleString("en-IN", {
                           day: "2-digit",
                           month: "short",
                           hour: "2-digit",
                           minute: "2-digit",
                         });
+                        const billItems = Array.isArray(bill.items) ? bill.items : [];
                         const isUdhaar = bill.paymentStatus === "udhaar";
                         return (
                           <li
@@ -500,8 +529,8 @@ export default function BillHistoryDrawer({
                                     </span>
                                   )}
                                   <span className="rounded-full bg-stone-100 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-                                    {(bill.items || []).length}{" "}
-                                    {(bill.items || []).length === 1 ? "item" : "items"}
+                                    {billItems.length}{" "}
+                                    {billItems.length === 1 ? "item" : "items"}
                                   </span>
                                 </div>
                                 <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
@@ -509,7 +538,7 @@ export default function BillHistoryDrawer({
                                   {stamp}
                                 </p>
                                 <p className="mt-0.5 truncate text-[11px] text-zinc-400 dark:text-zinc-500">
-                                  {(bill.items || []).map((i) => i.name).join(", ")}
+                                  {billItems.map((i) => i?.name || "Item").join(", ")}
                                 </p>
                               </button>
 

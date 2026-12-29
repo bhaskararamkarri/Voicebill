@@ -93,40 +93,54 @@ export function createBillId() {
   return `bill-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export async function saveBill(record) {
-  const createdAt = record.createdAt || new Date().toISOString();
-  const monthKey = record.monthKey || getMonthKey(createdAt);
-  const cleanRecord = {
-    id: record.id || createBillId(),
-    billNumber: record.billNumber || generateBillNumber(new Date(createdAt)),
-    createdAt,
-    monthKey,
-    items: (Array.isArray(record.items) ? record.items : []).map((it) => ({
-      name: String(it.name || ""),
-      display_name: it.display_name || it.name || "",
-      qty: Number(it.qty) || 1,
+export function normalizeBillRecord(record) {
+  if (!record || typeof record !== "object") return null;
+  const parsedDate = record.createdAt ? new Date(record.createdAt) : new Date();
+  const safeDate = Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
+  const createdAt = safeDate.toISOString();
+  const monthKey =
+    typeof record.monthKey === "string" && record.monthKey.trim()
+      ? record.monthKey.trim()
+      : getMonthKey(safeDate);
+  const safeItems = (Array.isArray(record.items) ? record.items : [])
+    .filter((it) => it && typeof it === "object")
+    .map((it) => ({
+      name: String(it.name || "Item"),
+      display_name: String(it.display_name || it.name || "Item"),
+      qty: Number.isFinite(Number(it.qty)) && Number(it.qty) > 0 ? Number(it.qty) : 1,
       unit: String(it.unit || "pcs"),
       unit_price: roundCurrency(it.unit_price),
       line_total: roundCurrency(it.line_total),
       price_missing: Boolean(it.price_missing),
-    })),
+    }));
+
+  return {
+    id: record.id || createBillId(),
+    billNumber: String(record.billNumber || generateBillNumber(safeDate)),
+    createdAt,
+    monthKey,
+    items: safeItems,
     grandTotal: roundCurrency(record.grandTotal),
     discount: roundCurrency(record.discount || 0),
-    language: record.language || "en",
-    shopName: record.shopName || DEFAULT_SHOP_SETTINGS.shopName,
+    language: String(record.language || "en"),
+    shopName: String(record.shopName || DEFAULT_SHOP_SETTINGS.shopName),
     paymentStatus: record.paymentStatus === "udhaar" ? "udhaar" : "paid",
     customerName: String(record.customerName || "").trim(),
     customerPhone: String(record.customerPhone || "").replace(/\D/g, "").slice(-10),
   };
+}
 
+export async function saveBill(record) {
+  const cleanRecord = normalizeBillRecord(record);
   await runTx(BILLS_STORE, "readwrite", (store) => store.put(cleanRecord));
   return cleanRecord;
 }
 
 export async function markBillPaid(id) {
+  if (!id) return null;
   const existing = await runTx(BILLS_STORE, "readonly", (store) => store.get(id));
   if (!existing) return null;
-  const updated = { ...existing, paymentStatus: "paid" };
+  const updated = { ...normalizeBillRecord(existing), paymentStatus: "paid" };
   await runTx(BILLS_STORE, "readwrite", (store) => store.put(updated));
   return updated;
 }
@@ -135,7 +149,10 @@ export async function getAllBills() {
   try {
     const rows = await runTx(BILLS_STORE, "readonly", (store) => store.getAll());
     if (!Array.isArray(rows)) return [];
-    return rows.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    return rows
+      .map(normalizeBillRecord)
+      .filter(Boolean)
+      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   } catch {
     return [];
   }
@@ -148,7 +165,10 @@ export async function getBillsByMonth(monthKey) {
       store.index("monthKey").getAll(monthKey)
     );
     if (!Array.isArray(rows)) return [];
-    return rows.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    return rows
+      .map(normalizeBillRecord)
+      .filter(Boolean)
+      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   } catch {
     return [];
   }
@@ -261,7 +281,8 @@ export function exportBillsToCsv(bills, monthKey = "all") {
   ];
 
   const rows = (Array.isArray(bills) ? bills : []).map((bill) => {
-    const dt = new Date(bill.createdAt);
+    const parsedDt = bill?.createdAt ? new Date(bill.createdAt) : new Date();
+    const dt = Number.isNaN(parsedDt.getTime()) ? new Date() : parsedDt;
     const dateStr = dt.toLocaleDateString("en-IN", {
       day: "2-digit",
       month: "short",
@@ -271,20 +292,22 @@ export function exportBillsToCsv(bills, monthKey = "all") {
       hour: "2-digit",
       minute: "2-digit",
     });
-    const summary = (bill.items || [])
-      .map((it) => `${it.name} (${it.qty} ${it.unit}) = ${it.line_total}`)
+    const safeItems = Array.isArray(bill?.items) ? bill.items : [];
+    const summary = safeItems
+      .filter((it) => it && typeof it === "object")
+      .map((it) => `${it.name || "Item"} (${it.qty ?? 1} ${it.unit || "pcs"}) = ${it.line_total ?? 0}`)
       .join("; ");
     return [
-      bill.billNumber,
+      bill?.billNumber || "",
       dateStr,
       timeStr,
-      bill.paymentStatus === "udhaar" ? "Udhaar" : "Paid",
-      bill.customerName || "",
-      bill.customerPhone || "",
-      (bill.items || []).length,
+      bill?.paymentStatus === "udhaar" ? "Udhaar" : "Paid",
+      bill?.customerName || "",
+      bill?.customerPhone || "",
+      safeItems.length,
       summary,
-      roundCurrency(bill.grandTotal).toFixed(2),
-      bill.language || "en",
+      roundCurrency(bill?.grandTotal).toFixed(2),
+      bill?.language || "en",
     ]
       .map(escapeCsvCell)
       .join(",");

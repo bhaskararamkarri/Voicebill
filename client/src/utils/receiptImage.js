@@ -21,6 +21,10 @@ export function resizeQrImageToBase64(file, maxSize = 400) {
         canvas.width = width;
         canvas.height = height;
         const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          reject(new Error("Could not initialize image processor in this browser."));
+          return;
+        }
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, width, height);
         ctx.drawImage(img, 0, 0, width, height);
@@ -37,11 +41,18 @@ export async function renderReceiptToPngBlob(element) {
   if (!element) {
     throw new Error("Receipt preview is not ready yet.");
   }
-  const blob = await toBlob(element, {
+  const baseOptions = {
     pixelRatio: 2,
     backgroundColor: "#ffffff",
     cacheBust: true,
-  });
+  };
+  let blob;
+  try {
+    blob = await toBlob(element, baseOptions);
+  } catch {
+    // Fallback without embedded font inlining (avoids cross-origin stylesheet SecurityError)
+    blob = await toBlob(element, { ...baseOptions, skipFonts: true });
+  }
   if (!blob) {
     throw new Error("Could not generate receipt image.");
   }
@@ -60,7 +71,9 @@ export function downloadBlob(blob, filename) {
 }
 
 export function getReceiptFilename(billNumber = "", date = new Date()) {
-  const datePart = date.toISOString().slice(0, 10);
+  const safeDate =
+    date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date();
+  const datePart = safeDate.toISOString().slice(0, 10);
   const safeNum = String(billNumber || "").replace(/[^a-zA-Z0-9_-]/g, "");
   return safeNum ? `VoiceBill-${safeNum}.png` : `VoiceBill-Receipt-${datePart}.png`;
 }

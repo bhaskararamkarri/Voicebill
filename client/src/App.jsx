@@ -76,11 +76,15 @@ const DEMO_ORDERS = [
 
 let nextRowId = 1;
 const withRowIds = (items) =>
-  items.map((item) => ({
-    ...item,
-    id: item.id ?? `row-${nextRowId++}`,
-    was_missing: Boolean(item.was_missing ?? item.price_missing),
-  }));
+  (Array.isArray(items) ? items : [])
+    .filter((item) => item && typeof item === "object")
+    .map((item) => ({
+      ...item,
+      name: String(item.name || "Item"),
+      unit: String(item.unit || "pcs"),
+      id: item.id ?? `row-${nextRowId++}`,
+      was_missing: Boolean(item.was_missing ?? item.price_missing),
+    }));
 
 function getInitialTheme() {
   try {
@@ -183,8 +187,20 @@ export default function App() {
         // Non-blocking
       });
 
-    loadShopSettings().then(setShopSettings);
-    getAllBills().then(setSavedBills);
+    loadShopSettings()
+      .then((s) => {
+        if (s && typeof s === "object") setShopSettings(s);
+      })
+      .catch(() => {
+        // Keep defaults
+      });
+    getAllBills()
+      .then((rows) => {
+        if (Array.isArray(rows)) setSavedBills(rows);
+      })
+      .catch(() => {
+        setSavedBills([]);
+      });
 
     return () => {
       if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
@@ -201,10 +217,12 @@ export default function App() {
   // Merge base catalog.json with scanned custom items (custom overrides matching names)
   const mergedCatalog = useMemo(() => {
     const map = new Map();
-    for (const item of baseCatalog) {
+    for (const item of Array.isArray(baseCatalog) ? baseCatalog : []) {
+      if (!item || typeof item.name !== "string" || !item.name.trim()) continue;
       map.set(item.name.toLowerCase().trim(), item);
     }
-    for (const custom of customCatalog) {
+    for (const custom of Array.isArray(customCatalog) ? customCatalog : []) {
+      if (!custom || typeof custom.name !== "string" || !custom.name.trim()) continue;
       const key = custom.name.toLowerCase().trim();
       const existing = map.get(key);
       map.set(key, {
@@ -213,8 +231,8 @@ export default function App() {
         name: custom.name,
         category: existing?.category || "Scanned Rate Card",
         unit: custom.unit || "pcs",
-        unit_price: custom.unit_price,
-        aliases: existing?.aliases || [],
+        unit_price: Number(custom.unit_price) || 0,
+        aliases: Array.isArray(existing?.aliases) ? existing.aliases : [],
         custom: true,
       });
     }
@@ -230,9 +248,17 @@ export default function App() {
   }, []);
 
   const handleSaveSettings = async (nextSettings) => {
-    const saved = await saveShopSettings(nextSettings);
-    setShopSettings(saved);
-    showToast("Shop & QR settings saved!");
+    try {
+      const saved = await saveShopSettings(nextSettings);
+      if (saved && typeof saved === "object") {
+        setShopSettings(saved);
+      }
+      showToast("Shop & QR settings saved!");
+    } catch (err) {
+      const message = err?.message || "Could not save shop settings.";
+      setError(message);
+      throw err;
+    }
   };
 
   const handleLanguageChange = (nextLang) => {
@@ -469,12 +495,16 @@ export default function App() {
   };
 
   const handleRunDemoOrder = (demo) => {
-    if (isProcessing || recordingState.isRecording) return;
-    resetChunkSession();
-    setLanguage(demo.language);
-    setTranscript(demo.transcript);
-    setDetectedLanguage(`${demo.language}-IN`);
-    requestBillFromTranscript(demo.transcript, sessionIdRef.current, demo.language);
+    if (!demo?.transcript || isProcessing || recordingState.isRecording) return;
+    try {
+      resetChunkSession();
+      setLanguage(demo.language || "te");
+      setTranscript(demo.transcript);
+      setDetectedLanguage(`${demo.language || "te"}-IN`);
+      requestBillFromTranscript(demo.transcript, sessionIdRef.current, demo.language || "te");
+    } catch (err) {
+      setError(err?.message || "Could not run demo order.");
+    }
   };
 
   const finalizeBillFromTranscript = async (sessionId) => {
@@ -743,8 +773,12 @@ export default function App() {
 
   const handlePrintBill = async () => {
     if (computedItems.length === 0) return;
-    await persistCurrentBillToHistory();
-    window.print();
+    try {
+      await persistCurrentBillToHistory();
+      window.print();
+    } catch (err) {
+      showToast(err?.message || "Could not open print dialog.");
+    }
   };
 
   const handleUpdateQty = (idx, nextQty) => {
@@ -811,6 +845,7 @@ export default function App() {
   };
 
   const handleQuickAdd = (catalogItem) => {
+    if (!catalogItem?.name) return;
     if (!activeBillMeta.id) {
       const now = new Date();
       setActiveBillMeta({
@@ -820,42 +855,48 @@ export default function App() {
       });
     }
     setItems((prev) => {
+      const targetName = catalogItem.name.toLowerCase();
       const existingIdx = prev.findIndex(
-        (row) => row.name.toLowerCase() === catalogItem.name.toLowerCase()
+        (row) => String(row?.name || "").toLowerCase() === targetName
       );
       if (existingIdx >= 0) {
         return prev.map((row, idx) =>
-          idx === existingIdx ? { ...row, qty: row.qty + 1 } : row
+          idx === existingIdx ? { ...row, qty: (Number(row.qty) || 0) + 1 } : row
         );
       }
+      const price = Number(catalogItem.unit_price) || 0;
       return [
         ...prev,
         {
           id: `row-${nextRowId++}`,
           name: catalogItem.name,
           qty: 1,
-          unit: catalogItem.unit,
-          unit_price: catalogItem.unit_price,
-          line_total: catalogItem.unit_price,
-          price_missing: false,
+          unit: catalogItem.unit || "pcs",
+          unit_price: price,
+          line_total: price,
+          price_missing: price <= 0,
         },
       ];
     });
   };
 
   const handleAddScannedItems = (scannedItems) => {
+    const safeList = Array.isArray(scannedItems) ? scannedItems : [];
     setCustomCatalog((prev) => {
       const map = new Map();
-      for (const item of prev) {
+      for (const item of Array.isArray(prev) ? prev : []) {
+        if (!item?.name) continue;
         map.set(item.name.toLowerCase().trim(), item);
       }
-      for (const item of scannedItems) {
-        const key = item.name.toLowerCase().trim();
+      for (const item of safeList) {
+        if (!item?.name) continue;
+        const key = String(item.name).toLowerCase().trim();
+        if (!key) continue;
         map.set(key, {
           id: `custom-${key.replace(/[^a-z0-9]+/g, "-")}`,
-          name: item.name,
+          name: String(item.name).trim(),
           unit: item.unit || "pcs",
-          unit_price: item.unit_price,
+          unit_price: Number(item.unit_price) || 0,
           custom: true,
         });
       }
@@ -866,37 +907,52 @@ export default function App() {
   };
 
   const handleRemoveCustomItem = (name) => {
-    const key = name.toLowerCase().trim();
+    if (!name) return;
+    const key = String(name).toLowerCase().trim();
     setCustomCatalog((prev) => {
-      const next = prev.filter((item) => item.name.toLowerCase().trim() !== key);
+      const next = (Array.isArray(prev) ? prev : []).filter(
+        (item) => String(item?.name || "").toLowerCase().trim() !== key
+      );
       saveCustomCatalog(next);
       return next;
     });
   };
 
   const handleDeleteSavedBill = async (id) => {
-    await deleteBill(id);
-    setSavedBills(await getAllBills());
-    showToast("Bill deleted from history.");
+    try {
+      await deleteBill(id);
+      setSavedBills(await getAllBills());
+      showToast("Bill deleted from history.");
+    } catch (err) {
+      showToast(err?.message || "Could not delete bill from history.");
+    }
   };
 
   const handleMarkBillPaid = async (id) => {
-    await markBillPaid(id);
-    setSavedBills(await getAllBills());
-    showToast("Marked as Paid!");
+    try {
+      await markBillPaid(id);
+      setSavedBills(await getAllBills());
+      showToast("Marked as Paid!");
+    } catch (err) {
+      showToast(err?.message || "Could not update bill status.");
+    }
   };
 
   const handleCompleteAndNewBill = async () => {
     if (computedItems.length > 0) {
-      await persistCurrentBillToHistory();
-      if (grandTotal > 0 && paymentStatus === "paid") {
-        setDailySales(recordCompletedSale(grandTotal));
+      try {
+        await persistCurrentBillToHistory();
+        if (grandTotal > 0 && paymentStatus === "paid") {
+          setDailySales(recordCompletedSale(grandTotal));
+        }
+        showToast(
+          paymentStatus === "udhaar"
+            ? `Saved to Udhaar Khata${customerName ? ` (${customerName})` : ""}!`
+            : "Bill saved to history!"
+        );
+      } catch (err) {
+        setError(err?.message || "Could not save bill to local history.");
       }
-      showToast(
-        paymentStatus === "udhaar"
-          ? `Saved to Udhaar Khata${customerName ? ` (${customerName})` : ""}!`
-          : "Bill saved to history!"
-      );
     }
     resetChunkSession();
     if (audioRef.current) {

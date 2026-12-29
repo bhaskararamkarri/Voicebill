@@ -32,6 +32,7 @@ const ShareableReceiptCard = forwardRef(function ShareableReceiptCard(
         minute: "2-digit",
       });
 
+  const safeItems = Array.isArray(items) ? items.filter(Boolean) : [];
   const useCustomQr = qrMode === "custom" && Boolean(customQrDataUrl);
   const upiUri = buildUpiUri({ upiId, grandTotal, storeName: shopName });
 
@@ -62,7 +63,7 @@ const ShareableReceiptCard = forwardRef(function ShareableReceiptCard(
         </div>
 
         <ul className="divide-y divide-dashed divide-zinc-200">
-          {items.map((item, idx) => (
+          {safeItems.map((item, idx) => (
             <li
               key={`${item.name}-${idx}`}
               className="grid grid-cols-[1fr_auto_auto] items-baseline gap-2 py-2 text-xs"
